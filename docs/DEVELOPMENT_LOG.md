@@ -9,7 +9,9 @@
 - Automated tests, several of which run over real WebSocket connections.
 - Dashboard checked in a browser: landscape, portrait and loss of depth.
 
-**Written, not compiled and not run:** the iPhone app, its Swift tests, the GitHub workflow.
+- Recording and replay, tested with synthetic frames only. No real LiDAR session has been recorded.
+
+**Compiled on GitHub's Mac (Xcode 26.6), not run on a phone:** the iPhone app. Its encoder passes the byte comparison with Python.
 
 **Not started:** ROS 2 (postponed), real LiDAR measurements.
 

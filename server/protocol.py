@@ -47,6 +47,7 @@ class Tracking(IntEnum):
 
 
 FLAG_SMOOTHED = 1
+FLAG_REPLAY = 2  # recorded earlier; never live, whatever the source
 
 
 class ProtocolError(ValueError):
@@ -92,6 +93,15 @@ class DepthFrame:
     flags: int = 0
 
     @property
+    def replay(self) -> bool:
+        return bool(self.flags & FLAG_REPLAY)
+
+    @property
+    def live(self) -> bool:
+        """Measured by a real sensor just now."""
+        return self.source == Source.IPHONE_LIDAR and not self.replay
+
+    @property
     def width(self) -> int:
         return self.depth.shape[1]
 
@@ -121,6 +131,15 @@ def encode_frame(frame: DepthFrame) -> bytes:
         len(depth), len(conf), frame.session_id, 0,
     )
     return header + depth + conf
+
+
+def as_replay(data: bytes, frame_id: int, timestamp: float, session_id: int) -> bytes:
+    """A recorded message, marked as replay and renumbered. Measurements are untouched."""
+    out = bytearray(data)
+    out[11] |= FLAG_REPLAY
+    struct.pack_into("<Qd", out, 16, frame_id, timestamp)
+    struct.pack_into("<I", out, 136, session_id)
+    return bytes(out)
 
 
 def decode_frame(data: bytes) -> DepthFrame:

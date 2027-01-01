@@ -68,8 +68,15 @@ function drawStatus() {
   $("connection").lastElementChild.textContent = labels[state];
 
   const source = $("source");
-  source.className = "tag" + (status?.source ? (status.simulated ? " simulated" : " real") : "");
-  source.textContent = !status?.source ? "No sensor" : status.simulated ? "SIMULATION – not real measurements" : "iPhone LiDAR";
+  const recorded = status?.simulated ? "recorded simulation" : "recorded iPhone LiDAR";
+  const [style, text] = {
+    LIVE: ["real", "LIVE – iPhone LiDAR"],
+    SIMULATION: ["simulated", "SIMULATION – not real measurements"],
+    REPLAY: ["replay", `REPLAY – ${recorded}, not live`],
+  }[status?.mode] ?? ["", "No sensor"];
+  source.className = `tag ${style}`;
+  source.textContent = text;
+  drawRecording();
 
   const safety = status?.safety ?? { state: "UNKNOWN", reason: "server not reachable" };
   $("safety").dataset.state = safety.state;
@@ -117,6 +124,34 @@ function drawStatus() {
     Object.assign(document.createElement("dd"), { textContent: value }),
   ]));
 }
+
+// Recording
+
+let recordNote = "";
+
+function drawRecording() {
+  const r = status?.recording;
+  const button = $("record");
+  button.classList.toggle("on", Boolean(r));
+  button.textContent = r ? "Stop recording" : "Record";
+  button.disabled = !r && !["LIVE", "SIMULATION"].includes(status?.mode);
+  $("record-info").textContent = r
+    ? r.error ? `Recording failed: ${r.error}` : `${r.frames} frames, ${(r.bytes / 1e6).toFixed(0)} MB`
+    : recordNote;
+}
+
+$("record").onclick = async () => {
+  const stopping = Boolean(status?.recording);
+  try {
+    const response = await fetch(`/api/recording/${stopping ? "stop" : "start"}`, { method: "POST" });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.detail);
+    recordNote = !stopping ? "" : body.frames ? `Saved ${body.file}${body.error ? `, cut short: ${body.error}` : ""}` : "Nothing was recorded";
+  } catch (error) {
+    recordNote = `Recording: ${error.message}`;
+  }
+  drawRecording();
+};
 
 // Display controls
 

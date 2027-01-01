@@ -7,6 +7,9 @@ __pycache__/
 config/local.json
 .env
 .env.*
+# Recorded sensor sessions show the inside of real rooms
+recordings/
+*.ldrec
 # Apple signing material: never commit
 *.p12
 *.cer

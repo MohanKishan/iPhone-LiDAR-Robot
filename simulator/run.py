@@ -7,103 +7,30 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import logging
 import random
 import time
 
-from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed, InvalidHandshake
-
-from server.hub import CLOSE_REPLACED, CLOSE_UNAUTHORISED
+from server import sensor_client
 from server.protocol import encode_frame
 
 from .scene import SCENES, Simulator
 
-log = logging.getLogger("simulator")
-MAX_IN_FLIGHT = 2
+
+class SimulatedFrames:
+    def __init__(self, simulator: Simulator, fps: float) -> None:
+        self.simulator, self.interval = simulator, 1 / fps
+        self._session_id = random.getrandbits(32)
+
+    def message(self, frame_id: int, elapsed: float) -> bytes:
+        return encode_frame(self.simulator.frame(frame_id, elapsed, self._session_id, time.time()))
+
+    def advance(self) -> float:
+        return self.interval
 
 
-class StopStreaming(Exception):
-    """The server told this sensor not to come back."""
-
-
-async def stream(
-    url: str, simulator: Simulator, fps: float, *, token: str | None = None,
-    duration: float | None = None, session_id: int | None = None,
-) -> dict:
-    """Streams until `duration` has passed, reconnecting when the link drops."""
-    session_id = random.getrandbits(32) if session_id is None else session_id
-    started = time.monotonic()
-    stats = {"sent": 0, "acked": 0, "dropped": 0, "connections": 0, "errors": 0}
-    headers = {"X-Sensor-Token": token} if token else {}
-    frame_id, backoff = 0, 0.5
-
-    def finished() -> bool:
-        return duration is not None and time.monotonic() - started >= duration
-
-    while not finished():
-        try:
-            async with connect(
-                url, additional_headers=headers, compression=None, open_timeout=3, close_timeout=1,
-                ping_interval=5, ping_timeout=5,
-            ) as ws:
-                hello = json.loads(await asyncio.wait_for(ws.recv(), 3))
-                if hello.get("type") != "hello":
-                    raise ConnectionError("unexpected greeting")
-                stats["connections"] += 1
-                backoff = 0.5
-                log.info("connected to %s", url)
-                in_flight: set[int] = set()
-
-                async def read_replies() -> None:
-                    async for text in ws:
-                        reply = json.loads(text)
-                        if reply["type"] == "ack":
-                            in_flight.discard(reply["frame_id"])
-                            stats["acked"] += 1
-                        else:
-                            in_flight.clear()
-                            stats["errors"] += 1
-                            log.warning("server: %s", reply)
-
-                reader = asyncio.create_task(read_replies())
-                try:
-                    next_due = time.monotonic()
-                    while not finished():
-                        if reader.done():
-                            reader.result()
-                            await ws.wait_closed()
-                            raise ConnectionError(f"closed: {ws.close_code} {ws.close_reason}")
-                        # Frame ids also advance for dropped frames, as on the phone.
-                        frame_id += 1
-                        if len(in_flight) < MAX_IN_FLIGHT:
-                            frame = await asyncio.to_thread(
-                                simulator.frame, frame_id, time.monotonic() - started, session_id, time.time()
-                            )
-                            in_flight.add(frame_id)
-                            await ws.send(encode_frame(frame))
-                            stats["sent"] += 1
-                        else:
-                            stats["dropped"] += 1
-                        next_due = max(next_due + 1 / fps, time.monotonic() - 1 / fps)
-                        await asyncio.sleep(max(0.0, next_due - time.monotonic()))
-                    await asyncio.sleep(0.1)  # let the last replies arrive
-                finally:
-                    reader.cancel()
-                    await asyncio.gather(reader, return_exceptions=True)
-                    if ws.close_code in (CLOSE_REPLACED, CLOSE_UNAUTHORISED):
-                        raise StopStreaming(ws.close_reason)
-        except StopStreaming as exc:
-            log.error("stopped: %s", exc)
-            return stats
-        except (OSError, ConnectionClosed, InvalidHandshake, asyncio.TimeoutError) as exc:
-            if finished():
-                break
-            log.warning("%s; retrying in %.1f s", exc or type(exc).__name__, backoff)
-            await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 5)
-    return stats
+async def stream(url: str, simulator: Simulator, fps: float, **options) -> dict:
+    return await sensor_client.stream(url, SimulatedFrames(simulator, fps), **options)
 
 
 def main() -> None:

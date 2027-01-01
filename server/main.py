@@ -10,6 +10,7 @@ import logging
 import socket
 import time
 from contextlib import asynccontextmanager
+from typing import Literal
 from urllib.parse import urlsplit
 
 import psutil
@@ -33,6 +34,12 @@ def same_origin(connection: Request | WebSocket) -> bool:
     """Stops other web pages in the user's browser from talking to this server."""
     origin = connection.headers.get("origin")
     return origin is None or urlsplit(origin).netloc == connection.headers.get("host")
+
+
+def require_local(request: Request) -> None:
+    host = request.client.host if request.client else None
+    if host not in LOOPBACK or not same_origin(request):
+        raise HTTPException(403, "this can only be changed on the server computer")
 
 
 async def _close(websocket: WebSocket, code: int, reason: str) -> None:
@@ -100,9 +107,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                     closing.add(task)
                     task.add_done_callback(closing.discard)
                 if not admitted or hub.active is not link:
-                    await _close(websocket, hub_module.CLOSE_REAL_SENSOR_ACTIVE, "a real sensor is active")
+                    await _close(websocket, hub_module.CLOSE_REAL_SENSOR_ACTIVE, "a live sensor is active")
                     return
-                verdict = hub.submit(link, frame, len(data), received)
+                verdict = hub.submit(link, frame, data, received)
                 # The sensor limits its frames in flight by these acknowledgements.
                 await websocket.send_json({"type": "ack", "frame_id": frame.frame_id, "result": verdict})
                 late = late + 1 if verdict == "late" else 0
@@ -169,8 +176,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
     @app.get("/api/perception")
     async def perception() -> dict:
-        """Obstacle result for a robot. UNKNOWN when the data is missing or old."""
-        return app.state.hub.detection().to_dict()
+        """Obstacle result for a robot. UNKNOWN when the data is missing, old or replayed."""
+        hub: Hub = app.state.hub
+        mode = hub.active.mode if hub.active else None
+        return {"mode": mode, "live": mode == "LIVE", **hub.detection().to_dict()}
 
     @app.get("/api/config")
     async def get_config() -> dict:
@@ -179,9 +188,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     @app.post("/api/config")
     async def set_config(request: Request) -> dict:
         """Changes processing settings until the server restarts."""
-        host = request.client.host if request.client else None
-        if host not in LOOPBACK or not same_origin(request):
-            raise HTTPException(403, "settings can only be changed on the server computer")
+        require_local(request)
         try:
             changes = await request.json()
             if not isinstance(changes, dict):
@@ -195,6 +202,22 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             raise HTTPException(422, str(exc)) from None
         hub.engine.config = merged
         return merged.model_dump()
+
+    @app.post("/api/recording/{action}")
+    async def recording(action: Literal["start", "stop"], request: Request) -> dict:
+        require_local(request)
+        hub: Hub = app.state.hub
+        if action == "start":
+            try:
+                hub.start_recording()
+            except (ValueError, OSError) as exc:
+                raise HTTPException(409, str(exc)) from None
+            return hub.recorder.status()
+        recorder = hub.take_recorder()
+        if recorder is None:
+            raise HTTPException(409, "not recording")
+        await asyncio.to_thread(recorder.close)
+        return recorder.status()
 
     app.mount("/", StaticFiles(directory=ROOT / "dashboard", html=True), name="dashboard")
     return app

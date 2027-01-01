@@ -12,7 +12,7 @@ Endpoint: `ws://<laptop>:8000/ws/sensor`. If the server has a `sensor_token`, se
 | 8 | u8 | Source: 1 iPhone LiDAR, 2 simulator |
 | 9 | u8 | Depth format: 1 = Float32 metres |
 | 10 | u8 | Confidence format: 0 none, 1 = UInt8 (0 low, 1 medium, 2 high) |
-| 11 | u8 | Flags: bit 0 = depth smoothed over time by the sensor |
+| 11 | u8 | Flags: bit 0 = depth smoothed over time by the sensor, bit 1 = replay of a recording |
 | 12 | u16 | Width |
 | 14 | u16 | Height |
 | 16 | u64 | Frame ID |
@@ -48,9 +48,13 @@ Frame ID and sensor time must increase within a connection. Both may restart on 
 |---:|---|---|
 | 4001 | Another sensor took over | stop |
 | 4002 | Token rejected | stop |
-| 4003 | A simulator may not replace a real sensor, or the source changed | retry later |
+| 4003 | A live iPhone is connected and this sensor is not live, or the source changed | retry later |
 | 4004 | Ten malformed messages in a row | reconnect |
 | 4008 | Frames arrive too late | reconnect, which drops the backlog |
+
+## Recordings
+
+An `.ldrec` file is `LDRREC1\n` and an f64 Unix start time, then for each frame: f64 seconds since the first frame, u32 length, and the LDR1 message as received. A replay sets flag bit 1 and replaces the frame ID, sensor time and session ID. Every other byte stays the same, including the source, so a recorded simulation is still marked as simulated.
 
 ## Adding a sensor
 

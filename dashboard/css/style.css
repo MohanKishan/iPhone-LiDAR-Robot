@@ -16,6 +16,9 @@ header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; pa
 .tag { border: 1px solid var(--line); border-radius: 3px; padding: 3px 9px; color: var(--muted); }
 .tag.real { border-color: var(--good); color: var(--ink); }
 .tag.simulated { background: var(--warning); border-color: var(--warning); color: #1c1503; font-weight: 700; }
+.tag.replay { background: #a9b8ff; border-color: #a9b8ff; color: #10163a; font-weight: 700; }
+#record.on { background: #6d2320; border-color: var(--critical); }
+button:disabled { opacity: .5; cursor: default; }
 .link { display: flex; align-items: center; gap: 7px; color: var(--muted); }
 .link i { width: 9px; height: 9px; border-radius: 50%; background: var(--unknown); }
 .link.streaming i { background: var(--good); }

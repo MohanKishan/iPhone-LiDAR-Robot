@@ -46,6 +46,7 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> byt
         "frame_id": frame.frame_id,
         "source": frame.source.name,
         "simulated": frame.source == Source.SIMULATOR,
+        "replay": frame.replay,
         "timestamp": frame.timestamp,
         "width": k.width,
         "height": k.height,

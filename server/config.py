@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ROOT = Path(__file__).resolve().parent.parent
+RECORDINGS = ROOT / "recordings"
 CONFIG_PATH = Path(os.environ.get("LIDAR_CONFIG", ROOT / "config" / "local.json"))
 
 
@@ -60,6 +61,7 @@ class AppConfig(BaseModel):
     max_frame_lag_s: float = Field(0.5, gt=0.05, le=10)
     # If set, sensors must send it in the X-Sensor-Token header.
     sensor_token: str | None = None
+    recordings: Path = RECORDINGS
     perception: PerceptionConfig = Field(default_factory=PerceptionConfig)
 
 

@@ -2,7 +2,7 @@
 
 Turns an iPhone with LiDAR into a wireless depth sensor. The phone streams ARKit depth over Wi-Fi to a Windows laptop, which builds a 3D point cloud, measures distances, finds obstacles and shows everything live in a browser.
 
-**Status:** the Windows side works and is tested with simulated data. The iPhone app is written but has not been compiled or run on a phone. ROS 2 is planned.
+**Status:** the Windows side works and is tested with simulated data. The iPhone app compiles on GitHub's Mac but has not run on a phone yet. ROS 2 is planned.
 
 ## Start
 
@@ -31,6 +31,7 @@ The dashboard is at http://localhost:8000. If Windows refuses to run scripts, ru
 | `start_server.ps1` | Runs the server in the current window |
 | `start_dashboard.ps1` | Opens the dashboard |
 | `start_simulator.ps1 -Scene approach -Portrait` | Streams a simulated scene: room, wall, approach, corridor or blackout |
+| `start_replay.ps1 -Loop -Speed 0.5` | Replays the newest recording, or `-File` |
 | `run_tests.ps1` | Runs the tests |
 | `benchmark.py` | Measures speed and latency |
 
@@ -47,10 +48,17 @@ simulator ------same protocol-----^                         |
 | `server/` | `engine.py` is the perception pipeline and needs no browser. `hub.py` handles connections and timeouts |
 | `dashboard/` | Plain HTML, CSS and JavaScript with Three.js, served by the server |
 | `simulator/` | Synthetic scenes, always labelled as simulation |
+| `replay/` | Plays recorded sessions through the same protocol |
 | `ios/` | The app, and the message encoder as a separate tested package |
 | `docs/` | [Protocol](docs/PROTOCOL.md), [coordinate frames](docs/COORDINATE_FRAMES.md), [iPhone build](docs/IOS_BUILD.md), [log](docs/DEVELOPMENT_LOG.md) |
 
-A simulator can never replace a connected iPhone, and an iPhone always replaces a simulator.
+The dashboard always shows where its data comes from: **LIVE**, **SIMULATION** or **REPLAY**. A live iPhone replaces the other two, and they can never replace it.
+
+## Record and replay
+
+Press **Record** in the dashboard while the iPhone streams, and **Stop recording** when done. The server writes every frame exactly as received to `recordings/`, about 150 MB per minute at 10 FPS. Then stop the iPhone stream and run `scripts\start_replay.ps1`.
+
+A replay gives the same depth map, point cloud, distances and obstacles, but it is never treated as live: `/api/perception` reports UNKNOWN with `motion_allowed: false`. Recordings show the inside of real rooms, so Git ignores them.
 
 ## Settings
 
@@ -60,14 +68,14 @@ The dashboard changes detection settings until the server restarts. To keep them
 
 ## Safety
 
-`GET /api/perception` returns `state` and `motion_allowed`:
+`GET /api/perception` returns `live`, `state` and `motion_allowed`. A robot must check `live` too, because simulated data can report CLEAR:
 
 | State | Meaning | Motion allowed |
 |---|---|---|
 | CLEAR | Every forward sector was measured, with nothing near | yes |
 | CAUTION | Obstacle within the warning distance | yes, slowly |
 | STOP | Obstacle within the stop distance | no |
-| UNKNOWN | Depth missing, untrusted or too old | no |
+| UNKNOWN | Depth missing, untrusted, too old or replayed | no |
 
 - A robot must also stop by itself when it gets no answer.
 - LiDAR misses glass, mirrors, very dark surfaces, thin objects, and anything outside the camera's view.

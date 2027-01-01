@@ -7,18 +7,19 @@ import logging
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 
 from .config import AppConfig
 from .engine import PerceptionEngine, PerceptionResult
 from .obstacle_detector import Detection, unknown
 from .protocol import DepthFrame, Source
+from .recording import Recorder
 
 log = logging.getLogger("lidar.hub")
 
 CLOSE_REPLACED = 4001  # a newer sensor took over; do not reconnect
 CLOSE_UNAUTHORISED = 4002
-CLOSE_REAL_SENSOR_ACTIVE = 4003  # a simulator may not displace an iPhone
+CLOSE_REAL_SENSOR_ACTIVE = 4003  # only a live iPhone may displace a live iPhone
 CLOSE_TOO_MANY_ERRORS = 4004
 CLOSE_LAGGING = 4008  # reconnect to drop the backlog
 
@@ -88,6 +89,13 @@ class SensorLink:
     gate: FrameGate
     source: Source | None = None
     session_id: int = 0
+    replay: bool = False
+
+    @property
+    def mode(self) -> str:
+        if self.replay:
+            return "REPLAY"
+        return "LIVE" if self.source == Source.IPHONE_LIDAR else "SIMULATION"
 
 
 @dataclass
@@ -123,35 +131,41 @@ class Hub:
         self._wake = asyncio.Event()
         self._sequence = 0
         self._needs_reset = False
+        self.recorder: Recorder | None = None
+        self._recording_source: Source | None = None
         self._executor = ThreadPoolExecutor(1, thread_name_prefix="perception")
 
     # Sensor side
 
     def admit(self, link: SensorLink, frame: DepthFrame) -> tuple[bool, SensorLink | None]:
         """Decides whether this link may be the sensor. Returns (ok, displaced link)."""
-        if link.source is not None and frame.source != link.source:
+        if link.source is not None and (frame.source, frame.replay) != (link.source, link.replay):
             return False, None  # one connection cannot change what it is
-        link.source, link.session_id = frame.source, frame.session_id
+        link.source, link.session_id, link.replay = frame.source, frame.session_id, frame.replay
         if self.active is link:
             return True, None
         if (
             self.active is not None
-            and self.active.source == Source.IPHONE_LIDAR
-            and frame.source != Source.IPHONE_LIDAR
+            and self.active.mode == "LIVE"
+            and not frame.live
         ):
             return False, None
         displaced, self.active = self.active, link
         self._forget_sensor_data()
         self.counters = Counters()
         self.last_error = None
-        log.info("sensor active: %s from %s", frame.source.name, link.address)
+        log.info("sensor active: %s %s from %s", link.mode, frame.source.name, link.address)
         return True, displaced
 
-    def submit(self, link: SensorLink, frame: DepthFrame, size: int, received: float) -> str:
+    def submit(self, link: SensorLink, frame: DepthFrame, data: bytes, received: float) -> str:
         self.counters.received += 1
-        self.incoming.add(size, received)
+        self.incoming.add(len(data), received)
         verdict, skipped = link.gate.check(frame, received)
         self.counters.skipped_by_sensor += skipped
+        if verdict != "out_of_order" and self.recorder and not link.replay:
+            # A phone that reconnects continues the same file; another source does not.
+            if frame.source == self._recording_source:
+                self.recorder.add(data, received)
         if verdict == "out_of_order":
             self.counters.out_of_order += 1
         elif verdict == "late":
@@ -168,6 +182,23 @@ class Hub:
             self.active = None
             self._forget_sensor_data()
             log.info("sensor disconnected: %s", link.address)
+
+    def start_recording(self) -> None:
+        """Raises ValueError if there is nothing that may be recorded."""
+        if self.recorder is not None:
+            raise ValueError("already recording")
+        if self.active is None:
+            raise ValueError("no sensor is connected")
+        if self.active.replay:
+            raise ValueError("a replay cannot be recorded")
+        name = "iphone" if self.active.source == Source.IPHONE_LIDAR else "simulation"
+        self.recorder = Recorder(self.config.recordings, name)
+        self._recording_source = self.active.source
+
+    def take_recorder(self) -> Recorder | None:
+        """Ends the recording. The caller closes the returned recorder."""
+        recorder, self.recorder = self.recorder, None
+        return recorder
 
     def _forget_sensor_data(self) -> None:
         # Never let readings from one sensor appear under another one's name.
@@ -200,6 +231,8 @@ class Hub:
                 continue
             if self.active is not link:
                 continue
+            if frame.replay:
+                result.detection = replace(result.detection, motion_allowed=False)
             self._sequence += 1
             self.counters.processed += 1
             self.processing.add()
@@ -212,6 +245,8 @@ class Hub:
 
     def close(self) -> None:
         self._executor.shutdown(wait=False, cancel_futures=True)
+        if recorder := self.take_recorder():
+            recorder.close()
 
     # Output
 
@@ -223,6 +258,9 @@ class Hub:
         age = time.monotonic() - latest.received
         if age > self.config.sensor_timeout_s:
             return unknown(f"sensor timeout: last frame {age:.1f} s ago")
+        if latest.result.frame.replay:
+            # Recorded surroundings say nothing about what is in front of a robot now.
+            return unknown("replay, not live data")
         return latest.result.detection
 
     def status(self) -> dict:
@@ -240,6 +278,8 @@ class Hub:
             "type": "status",
             "connection": connection,
             "source": active.source.name if active else None,
+            "mode": active.mode if active else None,
+            "recording": self.recorder.status() if self.recorder else None,
             "simulated": bool(active and active.source == Source.SIMULATOR),
             "sensor_address": active.address if active else None,
             "session_id": active.session_id if active else None,
