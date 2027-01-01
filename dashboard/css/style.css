@@ -59,6 +59,8 @@ dialog form { text-align: right; }
 #camera-controls[hidden], #camera-view[hidden] { display: none; }
 .notice { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(11 15 18 / .78); font-size: 17px; pointer-events: none; text-align: center; padding: 20px; }
 .probe { position: absolute; background: #0b0f12e6; border: 1px solid var(--line); padding: 3px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.warning { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: 92%; padding: 6px 12px; background: #f2b632; color: #14110a; font-weight: 600; text-align: center; pointer-events: none; }
+.warning[hidden] { display: none; }
 .hint { margin: 6px 0 0; }
 
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }

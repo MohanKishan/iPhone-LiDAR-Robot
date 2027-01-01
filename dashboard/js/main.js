@@ -1,4 +1,5 @@
 import { CloudView } from "./cloud-view.js";
+import { CloseUp, spread } from "./close-up.js";
 import { LUT } from "./colormap.js";
 import { DepthView } from "./depth-view.js";
 import { drawCamera } from "./detail.js";
@@ -23,6 +24,7 @@ try {
   cloudError = "3D view needs WebGL, which is not available in this browser";
 }
 
+const closeUp = new CloseUp();
 let pending = null;
 let frame = null;
 let status = null;
@@ -49,12 +51,19 @@ function drawFrame() {
     // The camera shows a small item best, where there is one.
     $("picture").value = frame.waste && frame.picture ? "camera" : "depth";
     $("picture").dispatchEvent(new Event("change"));
-    if (!frame.waste) $("auto").dispatchEvent(new Event("change"));
+    if (!frame.waste && !$("auto").checked) resetRange();
   }
-  if (frame.waste) followRange(frame, frame.waste.area, 0.02, 0.12);
-  else if ($("auto").checked) followRange(frame);
+  const distance = spread(frame), wasClose = closeUp.active;
+  closeUp.update(frame, distance);
+  if (frame.waste) followRange(spread(frame, frame.waste.area), 0.01, 0.08);
+  else if (closeUp.active && !ownRange) followRange(distance, 0.01, 0.08);
+  else if ($("auto").checked) followRange(distance);
+  else if (wasClose && !closeUp.active && !ownRange) resetRange();
+  depthView.relief = closeUp.active && $("relief").checked;
+  $("too-close").hidden = !closeUp.tooClose;
   depthView.show(frame);
   cloudView?.show(frame, depthView.near, depthView.far);
+  cloudView?.setCloseUp(closeUp.active);
   spaceView.show(frame.detection);
   wastePanel.show(frame.waste);
   if (frame.picture) drawCamera($("camera"), frame.picture, frame.rotation_deg / 90);
@@ -115,7 +124,7 @@ function drawStatus() {
     cloudView?.clear();
     spaceView.show(null);
     wastePanel.show(null);
-    $("camera-view").hidden = $("camera-controls").hidden = true;
+    $("camera-view").hidden = $("camera-controls").hidden = $("too-close").hidden = true;
     for (const cell of document.querySelectorAll(".cross b, #minimum")) cell.textContent = "–";
     for (const id of ["depth-info", "cloud-info", "ground"]) $(id).textContent = "";
     $("obstacles").replaceChildren();
@@ -209,37 +218,28 @@ function useRange(near, far) {
   $("legend-far").textContent = `${far.toFixed(far - near < 1 ? 2 : 1)} m`;
 }
 
-/** Spreads the colours over what the phone sees now, slowly enough not to flicker. */
-const bins = new Uint32Array(1000);
-function followRange({ depth, uncertain, width, height }, [x0, y0, x1, y1] = [0, 0, 1, 1], margin = 0.05, least = 0.4) {
-  bins.fill(0);
-  let total = 0;
-  for (let v = Math.floor(y0 * height); v < y1 * height; v++) {
-    for (let u = Math.floor(x0 * width) + (v % 3); u < x1 * width; u += 3) {
-      const z = depth[v * width + u] || uncertain[v * width + u];
-      if (z > 0) { bins[Math.min(999, (z * 100) | 0)]++; total++; }
-    }
-  }
-  if (total < 50) return;
-  const quantile = (q) => {
-    let sum = 0, b = 0;
-    while (b < 999 && (sum += bins[b]) < q * total) b++;
-    return b / 100;
-  };
-  const near = Math.max(0, quantile(0.02) - margin), far = Math.max(quantile(0.98) + 2 * margin, near + least);
+/** Spreads the colours over the distances in view, slowly enough not to flicker. */
+function followRange(distance, margin = 0.05, least = 0.4) {
+  if (!distance) return;
+  const near = Math.max(0, distance(0.02) - margin), far = Math.max(distance(0.98) + 2 * margin, near + least);
   const ease = (from, to) => (Math.abs(to - from) > 0.1 * least ? from + (to - from) * 0.12 : from);
   useRange(ease(depthView.near, near), ease(depthView.far, far));
   $("near").value = depthView.near;
   $("far").value = depthView.far;
 }
-for (const name of ["near", "far"]) {
-  $(name).oninput = () => { $("auto").checked = false; setRange(name); };
-}
-$("auto").onchange = (e) => {
-  if (e.target.checked) return;
-  // Back to the fixed colours the page starts with.
+
+/** The fixed colours that the page starts with. */
+function resetRange() {
   for (const name of ["near", "far"]) $(name).value = $(name).defaultValue;
   setRange("near");
+}
+let ownRange = false; // the user has chosen the colours, so close-ups leave them alone
+for (const name of ["near", "far"]) {
+  $(name).oninput = () => { ownRange = true; $("auto").checked = false; setRange(name); };
+}
+$("auto").onchange = (e) => {
+  ownRange = !e.target.checked;
+  if (ownRange) resetRange();
 };
 $("uncertain").onchange = (e) => {
   depthView.showUncertain = e.target.checked;

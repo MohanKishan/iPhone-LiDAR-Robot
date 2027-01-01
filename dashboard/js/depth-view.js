@@ -1,9 +1,11 @@
 import { LUT, lutOffset } from "./colormap.js";
 import { DetailPainter, drawCamera } from "./detail.js";
+import { relief } from "./relief.js";
 import { sizeText } from "./waste.js";
 
 const LOW_CONFIDENCE = 2;
 const DIM = 0.45; // brightness of low-confidence depth
+const DIM_CLOSE = 0.75; // the shading already darkens
 const FADE_MS = 150;
 const STATES = ["", "No reading", "Low confidence", "Too near", "Beyond range", "Noise"];
 // Same fractions as server/distance.py: top, bottom, left, right.
@@ -19,6 +21,7 @@ export class DepthView {
     this.far = 5;
     this.showUncertain = true;
     this.source = "depth"; // or "camera"
+    this.relief = false; // shade the surfaces, for close objects
     this.detail = true; // sharpen with the camera picture, if there is one
     try { this.painter = new DetailPainter(); } catch (error) { console.warn("no sharpened depth:", error.message); }
     this.showBoxes = true;
@@ -71,12 +74,18 @@ export class DepthView {
   }
 
   /** Confidence flips at many pixels in every frame. Only brightness fades; the depth is always the newest. */
-  fade({ depth, state }, step) {
+  fade({ depth, state, uncertain, width, height, intrinsics }, step) {
+    let shade = null;
+    if (this.relief) {
+      const all = this.showUncertain ? depth.map((z, i) => z || uncertain[i]) : depth;
+      shade = relief(all, width, height, intrinsics);
+    }
     const restart = this.brightness?.length !== depth.length;
     if (restart) this.brightness = new Float32Array(depth.length);
     const b = this.brightness;
     for (let i = 0; i < b.length; i++) {
-      const target = state[i] === LOW_CONFIDENCE ? DIM : 1;
+      const dim = this.showUncertain && state[i] === LOW_CONFIDENCE ? (shade ? DIM_CLOSE : DIM) : 1;
+      const target = shade ? dim * shade[i] : dim;
       b[i] = restart ? target : b[i] + (target - b[i]) * step;
     }
   }
@@ -111,12 +120,10 @@ export class DepthView {
 
   drawDetail(scale) {
     const { frame: f, canvas, brightness, showUncertain } = this, { width, height } = f;
-    const shown = f.depth.slice(), light = new Uint8Array(shown.length).fill(255);
-    if (showUncertain) {
-      for (let i = 0; i < shown.length; i++) {
-        if (f.uncertain[i] > 0) shown[i] = f.uncertain[i];
-        light[i] = brightness[i] * 255;
-      }
+    const shown = f.depth.slice(), light = new Uint8Array(shown.length);
+    for (let i = 0; i < shown.length; i++) {
+      if (showUncertain && f.uncertain[i] > 0) shown[i] = f.uncertain[i];
+      light[i] = brightness[i] * 255;
     }
     const size = Math.min(scale * devicePixelRatio, 2048 / Math.max(width, height));
     const outWidth = Math.max(1, Math.round(width * size)), outHeight = Math.max(1, Math.round(height * size));
@@ -142,7 +149,7 @@ export class DepthView {
     for (let i = 0, p = 0; i < depth.length; i++, p += 4) {
       if (state[i] === 0 || (showUncertain && uncertain[i] > 0)) {
         const c = lutOffset(state[i] === 0 ? depth[i] : uncertain[i], this.near, this.far);
-        const b = showUncertain ? brightness[i] : 1;
+        const b = brightness[i];
         pixels[p] = LUT[c] * b; pixels[p + 1] = LUT[c + 1] * b; pixels[p + 2] = LUT[c + 2] * b;
       } else {
         const stripe = ((i % width) + ((i / width) | 0)) % 4 < 2;

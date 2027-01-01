@@ -48,10 +48,11 @@ export class CloudView {
     this.map.group.visible = false;
     this.scene.add(this.map.group);
 
-    this.camera = new THREE.PerspectiveCamera(55, 1, 0.02, 100);
+    this.camera = new THREE.PerspectiveCamera(55, 1, 0.005, 100);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.maxDistance = 30;
+    this.controls.addEventListener("start", () => { this.moved = true; }); // the user now steers the view
     this.reset();
 
     new ResizeObserver(() => this.resize()).observe(stage);
@@ -70,7 +71,36 @@ export class CloudView {
     this.reset();
   }
 
+  /** Moves up to close objects, unless the user has already moved the view. */
+  setCloseUp(on) {
+    if (on === Boolean(this.closeUp)) return;
+    this.closeUp = on;
+    if (!this.moved && !this.showsMap) this.reset();
+  }
+
+  /** The middle of the points, in three.js axes. */
+  middle() {
+    const p = this.frame?.points;
+    if (!p?.length) return null;
+    const median = (axis) => {
+      const values = [];
+      for (let i = axis; i < p.length; i += 30) values.push(p[i]);
+      return values.sort((a, b) => a - b)[values.length >> 1];
+    };
+    return new THREE.Vector3(-median(1), median(2), -median(0));
+  }
+
   reset() {
+    this.moved = false;
+    const middle = this.closeUp && !this.showsMap && this.middle();
+    if (middle) {
+      // Beside the phone's own line of sight, where the heights become visible.
+      const side = middle.clone().normalize().negate().add(new THREE.Vector3(0.35, 0.35, 0.7)).normalize();
+      this.controls.target.copy(middle);
+      this.camera.position.copy(middle).addScaledVector(side, Math.max(0.15, 1.1 * middle.length()));
+      this.controls.update();
+      return;
+    }
     if (this.showsMap && this.map.phone.visible) {
       // From behind and above the phone, looking where it looks.
       const at = new THREE.Vector3().setFromMatrixPosition(this.map.phone.matrix);

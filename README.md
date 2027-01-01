@@ -110,7 +110,7 @@ Then restart the server, and refresh the dashboard with Ctrl+F5.
 | `start_dashboard.ps1` | Opens the dashboard |
 | `start_simulator.ps1 -Scene approach -Portrait` | Streams a simulated scene: room, wall, approach, corridor or blackout |
 | `start_replay.ps1 -Loop -Speed 0.5` | Replays the newest recording, or `-File` |
-| `run_tests.ps1` | Runs the tests. The room map has its own: `node --test dashboard/tests/fusion.test.js` |
+| `run_tests.ps1` | Runs the tests. The dashboard has its own: `node --test dashboard/tests/*.test.js` |
 | `benchmark.py` | Measures speed and latency |
 
 ## How it fits together
@@ -155,6 +155,10 @@ Each frame is first aligned with the map, because ARKit's position is slightly o
 **Save map** writes a `.ply` file in metres with z up and surface normals, for CloudCompare, MeshLab or Blender. The position still drifts a little over long walks, so this is a picture of the room and not a surveyed map. Robots must not navigate by it.
 
 The phone measures 256 × 192 depth pixels per frame. Objects thinner than about 1 cm, and fine edges, stay soft at any setting.
+
+## Close objects
+
+When nearly everything in view is closer than about 1.5 m, the dashboard spreads the colours over just those distances, shades the surfaces, and moves the 3D view up to the object. Move **Near** or **Far** to set the colours yourself, and press **Reset view** after turning the 3D view. Keep the phone 25 to 50 cm from small objects: nearer than about 20 cm the page warns that depth is not reliable.
 
 ## Waste mode
 
