@@ -2,7 +2,7 @@
 
 Turns an iPhone with LiDAR into a wireless depth sensor. The phone streams ARKit depth over Wi-Fi to a Windows laptop, which builds a 3D point cloud, measures distances, finds obstacles and shows everything live in a browser.
 
-**Status:** the Windows side works and is tested with simulated data. The iPhone app compiles on GitHub's Mac but has not run on a phone yet. ROS 2 is planned.
+**Status:** the Windows side works, and the app has streamed real LiDAR from an iPhone. The accuracy of the distances has not been checked with a tape measure yet. ROS 2 is planned.
 
 ## Start
 
