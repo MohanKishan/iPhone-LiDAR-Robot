@@ -35,6 +35,11 @@
 - Dashboard with simulated frames at 10 per second: median screen refresh 6 ms, 99th percentile 12 ms.
 - Room map with 2 mm cells on the first real recording: 455,000 points instead of 283,000, local thickness 3.8 mm instead of 4.9 mm (median).
 
+**Waste mode (not yet tried on the real machine):** compares each frame with the learned empty basket.
+- Tested only with simulated boxes of 25 to 60 mm in a 12 cm basket, seen from 0.4 m, with noise and blurred depth edges. Errors: up to 7 mm in length and width, 1 mm in height. Without blurred edges: up to 3 mm and 4 mm.
+- Takes about 20 ms per frame with a camera picture, 2 ms without.
+- The simulated basket is square and matt. Real baskets, shiny items and real LiDAR blur will be harder; sizes still have to be compared with a ruler.
+
 **Not started:** ROS 2 (postponed), accuracy check of real distances.
 
 **Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:

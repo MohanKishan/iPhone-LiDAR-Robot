@@ -44,7 +44,8 @@
       <label title="Shows low-confidence depth dimmed. Turn off to see exactly what obstacle detection uses."><input id="uncertain" type="checkbox" checked> Low confidence</label>
       <span id="camera-controls" hidden>
         <label title="Fills in between the measured pixels, guided by the camera picture. For viewing only: distances and obstacle detection use the measured depth."><input id="detail" type="checkbox" checked> Sharpen</label>
-        <label><input id="show-camera" type="checkbox" checked> Camera</label>
+        <label>Picture <select id="picture"><option value="depth">Depth</option><option value="camera">Camera</option></select></label>
+        <label><input id="show-camera" type="checkbox" checked> Small camera view</label>
       </span>
       <label><input id="boxes" type="checkbox" checked> Obstacles</label>
       <label><input id="regions" type="checkbox"> Regions</label>
@@ -66,6 +67,18 @@
       <button id="map-save" type="button" data-cloud="map" hidden>Save map</button>
       <button id="reset" type="button">Reset view</button>
     </div>
+  </section>
+
+  <section class="panel waste">
+    <div class="bar"><h2>Waste item</h2><span id="waste-state" class="muted">Off</span></div>
+    <p class="size"><b id="waste-size">–</b><span class="muted">length × width × height</span></p>
+    <p id="waste-message" role="status"></p>
+    <div class="controls">
+      <button id="waste-start" type="button">Start waste mode</button>
+      <button id="waste-again" type="button" title="Learns the empty basket again in the same area" hidden>Set empty basket</button>
+      <button id="waste-stop" type="button" hidden>Turn off</button>
+    </div>
+    <table><thead><tr><th>Item</th><th>Size</th><th>Top speed</th></tr></thead><tbody id="waste-done"></tbody></table>
   </section>
 
   <section class="panel distances">

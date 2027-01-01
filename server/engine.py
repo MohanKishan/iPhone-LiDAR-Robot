@@ -17,6 +17,7 @@ from .geometry import OrientationTracker, View, make_view, rotate_image
 from .obstacle_detector import Detection, ObstacleDetector
 from .pointcloud import RayTable, organized_points
 from .protocol import DepthFrame
+from .waste import WasteDetector
 
 
 @dataclass
@@ -31,6 +32,7 @@ class PerceptionResult:
     detection: Detection
     confidence_ratio: list[float] | None  # low, medium, high
     processing_ms: float
+    waste: dict | None = None  # see waste.py; None when waste mode is off
 
 
 class PerceptionEngine:
@@ -40,11 +42,13 @@ class PerceptionEngine:
         self._depth = DepthProcessor()
         self._rays = RayTable()
         self._detector = ObstacleDetector()
+        self.waste = WasteDetector()
 
     def reset(self) -> None:
         """Forget earlier frames. Call this when the sensor changes."""
         self._orientation = OrientationTracker()
         self._depth.reset()
+        self.waste.reset()
 
     def process(self, frame: DepthFrame) -> PerceptionResult:
         started = time.perf_counter()
@@ -66,8 +70,9 @@ class PerceptionEngine:
         ratio = None
         if confidence is not None:
             ratio = (np.bincount(confidence.ravel(), minlength=3) / confidence.size).tolist()
+        waste = self.waste.process(frame, turns)
         return PerceptionResult(
             frame, view, turns, clean, points, classes,
             measure(clean.depth, clean.valid), detection, ratio,
-            (time.perf_counter() - started) * 1000,
+            (time.perf_counter() - started) * 1000, waste,
         )

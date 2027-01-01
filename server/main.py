@@ -10,7 +10,7 @@ import logging
 import socket
 import time
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import cv2
@@ -18,7 +18,7 @@ import psutil
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import hub as hub_module
 from .config import ROOT, AppConfig, PerceptionConfig, load_config
@@ -29,6 +29,16 @@ from .view_protocol import encode_view
 log = logging.getLogger("lidar.server")
 LOOPBACK = {"127.0.0.1", "::1"}
 STATUS_INTERVAL_S = 0.25
+
+
+Fraction = Annotated[float, Field(ge=0, le=1)]
+
+
+class WasteCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    action: Literal["start", "stop"]
+    area: tuple[Fraction, Fraction, Fraction, Fraction] = (0, 0, 1, 1)  # x0, y0, x1, y1 of the upright picture
 
 
 def same_origin(connection: Request | WebSocket) -> bool:
@@ -231,6 +241,27 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             raise HTTPException(422, str(exc)) from None
         hub.engine.config = merged
         return merged.model_dump()
+
+    @app.get("/api/waste")
+    async def waste() -> dict:
+        """The newest result for other programs, such as the sorting machine."""
+        hub: Hub = app.state.hub
+        fresh = hub.status()["connection"] == "streaming"
+        mode = hub.active.mode if hub.active else None
+        return {"mode": mode, "live": fresh and mode == "LIVE", "result": hub.engine.waste.latest if fresh else None}
+
+    @app.post("/api/waste")
+    async def set_waste(request: Request, command: WasteCommand) -> dict:
+        require_local(request)
+        detector = app.state.hub.engine.waste
+        if command.action == "stop":
+            detector.stop()
+        else:
+            x0, y0, x1, y1 = command.area
+            if x1 - x0 < 0.05 or y1 - y0 < 0.05:
+                raise HTTPException(422, "the area is too small")
+            detector.start(command.area)
+        return {"ok": True}
 
     @app.post("/api/recording/{action}")
     async def recording(action: Literal["start", "stop"], request: Request) -> dict:

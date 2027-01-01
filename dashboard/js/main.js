@@ -5,12 +5,14 @@ import { drawCamera } from "./detail.js";
 import "./connect.js";
 import { Connection } from "./protocol.js";
 import { SpaceView } from "./space-view.js";
+import { WastePanel } from "./waste.js";
 
 const $ = (id) => document.getElementById(id);
 const metres = (value) => (value == null ? "–" : `${value.toFixed(2)} m`);
 const percent = (value) => `${(value * 100).toFixed(0)}%`;
 
 const depthView = new DepthView($("depth-stage"), $("depth"), $("depth-overlay"), $("probe"));
+const wastePanel = new WastePanel(depthView);
 const spaceView = new SpaceView($("space"));
 let cloudView = null;
 let cloudError = "";
@@ -43,12 +45,20 @@ function drawFrame() {
   if (!next || !status || status.connection === "waiting") return next?.picture?.close();
   const before = frame;
   frame = next;
-  if ($("auto").checked) followRange(frame);
+  if (Boolean(before?.waste) !== Boolean(frame.waste)) {
+    // The camera shows a small item best, where there is one.
+    $("picture").value = frame.waste && frame.picture ? "camera" : "depth";
+    $("picture").dispatchEvent(new Event("change"));
+    if (!frame.waste) $("auto").dispatchEvent(new Event("change"));
+  }
+  if (frame.waste) followRange(frame, frame.waste.area, 0.02, 0.12);
+  else if ($("auto").checked) followRange(frame);
   depthView.show(frame);
   cloudView?.show(frame, depthView.near, depthView.far);
   spaceView.show(frame.detection);
+  wastePanel.show(frame.waste);
   if (frame.picture) drawCamera($("camera"), frame.picture, frame.rotation_deg / 90);
-  $("camera-view").hidden = !frame.picture || !$("show-camera").checked;
+  $("camera-view").hidden = !frame.picture || !$("show-camera").checked || depthView.source === "camera";
   $("camera-controls").hidden = !frame.picture;
   if (before !== frame) requestAnimationFrame(() => before?.picture?.close()); // after the 3D view has drawn the new one
 
@@ -104,6 +114,7 @@ function drawStatus() {
     depthView.clear();
     cloudView?.clear();
     spaceView.show(null);
+    wastePanel.show(null);
     $("camera-view").hidden = $("camera-controls").hidden = true;
     for (const cell of document.querySelectorAll(".cross b, #minimum")) cell.textContent = "–";
     for (const id of ["depth-info", "cloud-info", "ground"]) $(id).textContent = "";
@@ -194,27 +205,29 @@ function setRange(changed) {
 function useRange(near, far) {
   depthView.near = near;
   depthView.far = far;
-  $("legend-near").textContent = `${near.toFixed(1)} m`;
-  $("legend-far").textContent = `${far.toFixed(1)} m`;
+  $("legend-near").textContent = `${near.toFixed(far - near < 1 ? 2 : 1)} m`;
+  $("legend-far").textContent = `${far.toFixed(far - near < 1 ? 2 : 1)} m`;
 }
 
 /** Spreads the colours over what the phone sees now, slowly enough not to flicker. */
-const bins = new Uint32Array(200);
-function followRange({ depth, uncertain }) {
+const bins = new Uint32Array(1000);
+function followRange({ depth, uncertain, width, height }, [x0, y0, x1, y1] = [0, 0, 1, 1], margin = 0.05, least = 0.4) {
   bins.fill(0);
   let total = 0;
-  for (let i = 0; i < depth.length; i += 3) {
-    const z = depth[i] || uncertain[i];
-    if (z > 0) { bins[Math.min(199, (z * 20) | 0)]++; total++; }
+  for (let v = Math.floor(y0 * height); v < y1 * height; v++) {
+    for (let u = Math.floor(x0 * width) + (v % 3); u < x1 * width; u += 3) {
+      const z = depth[v * width + u] || uncertain[v * width + u];
+      if (z > 0) { bins[Math.min(999, (z * 100) | 0)]++; total++; }
+    }
   }
   if (total < 50) return;
   const quantile = (q) => {
     let sum = 0, b = 0;
-    while (b < 199 && (sum += bins[b]) < q * total) b++;
-    return b / 20;
+    while (b < 999 && (sum += bins[b]) < q * total) b++;
+    return b / 100;
   };
-  const near = Math.max(0, quantile(0.02) - 0.05), far = Math.max(quantile(0.98) + 0.1, near + 0.4);
-  const ease = (from, to) => (Math.abs(to - from) > 0.04 ? from + (to - from) * 0.12 : from);
+  const near = Math.max(0, quantile(0.02) - margin), far = Math.max(quantile(0.98) + 2 * margin, near + least);
+  const ease = (from, to) => (Math.abs(to - from) > 0.1 * least ? from + (to - from) * 0.12 : from);
   useRange(ease(depthView.near, near), ease(depthView.far, far));
   $("near").value = depthView.near;
   $("far").value = depthView.far;
@@ -239,7 +252,12 @@ $("detail").onchange = (e) => {
   depthView.draw();
   if (cloudView) { cloudView.detail = e.target.checked; cloudView.recolour(depthView.near, depthView.far); }
 };
-$("show-camera").onchange = (e) => { $("camera-view").hidden = !e.target.checked || !frame?.picture; };
+$("show-camera").onchange = (e) => { $("camera-view").hidden = !e.target.checked || !frame?.picture || depthView.source === "camera"; };
+$("picture").onchange = (e) => {
+  depthView.source = e.target.value;
+  depthView.draw();
+  $("show-camera").dispatchEvent(new Event("change"));
+};
 $("boxes").onchange = (e) => { depthView.showBoxes = e.target.checked; depthView.draw(); };
 $("regions").onchange = (e) => { depthView.showRegions = e.target.checked; depthView.draw(); };
 $("density").oninput = (e) => connection.setMaxPoints(Number(e.target.value));

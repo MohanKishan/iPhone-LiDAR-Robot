@@ -156,6 +156,23 @@ Each frame is first aligned with the map, because ARKit's position is slightly o
 
 The phone measures 256 × 192 depth pixels per frame. Objects thinner than about 1 cm, and fine edges, stay soft at any setting.
 
+## Waste mode
+
+For a sorting machine with a sensing basket. The phone stands still and looks into the basket; the page outlines each item, measures it, and draws its path while it falls.
+
+1. Put the phone on a tripod, 25 to 50 cm from the basket floor, looking down into the basket. It must see the floor, not only the wall. Use steady light.
+2. Open the dashboard and press **Start waste mode**. With the basket empty, drag a rectangle around the inside of the basket in the depth picture.
+3. Wait about a second while it learns the empty basket. Then drop in an item.
+
+Press **Set empty basket** again after moving the phone, the basket or a lamp. **Picture: Camera** shows the outline on the normal camera picture (app 0.4).
+
+- Length and width are measured along the basket floor, height above it. Only the visible side is measured.
+- Clear or shiny items may return no depth. The camera then gives an approximate length and width, marked "about", and no height.
+- It follows one item at a time. A fast fall gives only a few positions, so the path and speed are approximate.
+- It finds and measures items. It does not recognise materials.
+
+`GET /api/waste` returns the newest result, for example for the machine's controller. Check `live` first: it is false for simulated or old data. Try it without a phone: `python -m simulator.run --scene basket --fps 20`.
+
 ## Settings
 
 The dashboard changes detection settings until the server restarts. To keep them, copy `config/config.example.json` to `config/local.json` and edit it.

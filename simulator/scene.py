@@ -109,8 +109,39 @@ def _corridor(t: float) -> list:
     ]
 
 
+BASKET = (0.0, -0.19)  # x, z of its centre
+ITEMS = [(0.060, 0.030, 0.040, 0.4), (0.030, 0.050, 0.030, 0.0), (0.045, 0.015, 0.025, 1.1)]  # x, y, z in metres, yaw
+ITEM_PERIOD_S = 5.0
+FIRST_ITEM_S = 4.0
+
+
+def basket_item(t: float) -> tuple[int, float, float] | None:
+    """(which item, height of its underside, yaw): it falls in, rests 3 s, and leaves through the door."""
+    n, since = divmod(t - FIRST_ITEM_S, ITEM_PERIOD_S)
+    if n < 0 or since > 3.5:
+        return None
+    which = int(n) % len(ITEMS)
+    return which, max(0.0, 0.16 - 4.905 * since ** 2), ITEMS[which][3]
+
+
+def _basket(t: float) -> list:
+    x, z = BASKET
+    half, wall, tall = 0.06, 0.006, 0.07
+    shapes = [
+        FLOOR,
+        Box((x - half, tall / 2, z), (wall, tall, 2 * half)), Box((x + half, tall / 2, z), (wall, tall, 2 * half)),
+        Box((x, tall / 2, z - half), (2 * half, tall, wall)), Box((x, tall / 2, z + half), (2 * half, tall, wall)),
+    ]
+    if item := basket_item(t):
+        which, bottom, yaw = item
+        size = ITEMS[which][:3]
+        shapes.append(Box((x, bottom + size[1] / 2, z), size, yaw=yaw))
+    return shapes
+
+
 SCENES: dict[str, Callable[[float], list]] = {
     "room": _room, "wall": _wall, "approach": _approach, "corridor": _corridor,
+    "basket": _basket,  # a phone on a tripod above a sensing basket
     "blackout": _room,  # the room, with all depth lost for 2 s in every 6 s
 }
 
@@ -139,7 +170,10 @@ class Simulator:
         self.noise = noise
         self.sway = sway
         self.roll_deg = roll_deg
-        self.pitch_deg = 0.0 if scene == "wall" else pitch_deg
+        self.pitch_deg = {"wall": 0.0, "basket": -65.0}.get(scene, pitch_deg)
+        self.height = 1.0
+        if scene == "basket":
+            self.sway, self.height = False, 0.4
         self._rng = np.random.default_rng(seed)
         self._rays = pixel_rays(INTRINSICS.scaled_to(WIDTH, HEIGHT)).reshape(-1, 3)
         half = INTRINSICS.scaled_to(PICTURE_SIZE[0] // 2, PICTURE_SIZE[1] // 2)
@@ -147,7 +181,7 @@ class Simulator:
 
     def picture(self, t: float) -> bytes:
         """A drawn stand-in for the camera picture, as JPEG. It says that it is a simulation."""
-        pose = camera_pose(t, self.sway, self.roll_deg, pitch_deg=self.pitch_deg)
+        pose = camera_pose(t, self.sway, self.roll_deg, self.height, self.pitch_deg)
         rays = self._picture_rays @ (pose[:3, :3] @ ARKIT_FROM_OPTICAL).T.astype(np.float32)
         nearest = np.full(len(rays), np.inf, np.float32)
         cosine = np.zeros_like(nearest)
@@ -165,7 +199,7 @@ class Simulator:
 
     def render(self, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(depth, confidence, pose) at scene time t."""
-        pose = camera_pose(t, self.sway, self.roll_deg, pitch_deg=self.pitch_deg)
+        pose = camera_pose(t, self.sway, self.roll_deg, self.height, self.pitch_deg)
         rays = self._rays @ (pose[:3, :3] @ ARKIT_FROM_OPTICAL).T.astype(np.float32)
         # Rays have unit z in the optical frame, so the hit parameter is the depth.
         depth = np.full(len(rays), np.inf, np.float32)

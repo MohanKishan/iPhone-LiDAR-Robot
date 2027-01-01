@@ -66,6 +66,7 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int, camera
         "total_points": int(len(points)),
         "distances": _round(result.distances),
         "detection": _round(result.detection.to_dict()),
+        "waste": _round(result.waste),
         "confidence_ratio": _round(result.confidence_ratio),
         "state_ratio": _round((np.bincount(clean.state.ravel(), minlength=6) / valid.size).tolist()),
         "processing_ms": round(result.processing_ms, 2),

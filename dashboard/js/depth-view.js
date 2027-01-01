@@ -1,5 +1,6 @@
 import { LUT, lutOffset } from "./colormap.js";
-import { DetailPainter } from "./detail.js";
+import { DetailPainter, drawCamera } from "./detail.js";
+import { sizeText } from "./waste.js";
 
 const LOW_CONFIDENCE = 2;
 const DIM = 0.45; // brightness of low-confidence depth
@@ -17,6 +18,7 @@ export class DepthView {
     this.near = 0.2;
     this.far = 5;
     this.showUncertain = true;
+    this.source = "depth"; // or "camera"
     this.detail = true; // sharpen with the camera picture, if there is one
     try { this.painter = new DetailPainter(); } catch (error) { console.warn("no sharpened depth:", error.message); }
     this.showBoxes = true;
@@ -29,7 +31,35 @@ export class DepthView {
       this.drawProbe();
     });
     overlay.addEventListener("pointerleave", () => { this.pointer = null; this.drawProbe(); });
+    overlay.addEventListener("pointerdown", (e) => {
+      if (!this.onArea || !this.box) return;
+      overlay.setPointerCapture(e.pointerId);
+      this.corner = this.fraction(e);
+      this.drag = [...this.corner, ...this.corner];
+    });
+    overlay.addEventListener("pointermove", (e) => {
+      if (!this.corner) return;
+      const [x, y] = this.fraction(e), [a, b] = this.corner;
+      this.drag = [Math.min(a, x), Math.min(b, y), Math.max(a, x), Math.max(b, y)];
+      this.draw();
+    });
+    overlay.addEventListener("pointerup", () => {
+      if (!this.corner) return;
+      const done = this.onArea, area = this.drag;
+      this.corner = this.drag = null;
+      this.onArea = null;
+      done(area);
+    });
     new ResizeObserver(() => this.draw()).observe(stage);
+  }
+
+  /** Calls back with [x0, y0, x1, y1], as fractions of the picture, once the user has dragged a rectangle. */
+  pickArea(done) { this.onArea = done; this.corner = this.drag = null; }
+
+  fraction(event) {
+    const r = this.overlay.getBoundingClientRect(), { x, y, scale } = this.box;
+    const clamp = (v) => Math.min(1, Math.max(0, v));
+    return [clamp((event.clientX - r.left - x) / (this.frame.width * scale)), clamp((event.clientY - r.top - y) / (this.frame.height * scale))];
   }
 
   show(frame) {
@@ -64,9 +94,12 @@ export class DepthView {
     if (!f) return;
     const { width, height } = f;
     const w = this.stage.clientWidth, h = this.stage.clientHeight;
-    const scale = Math.min(w / width, h / height);
-    this.box = { x: (w - width * scale) / 2, y: (h - height * scale) / 2, scale };
-    if (this.detail && f.picture && this.painter) this.drawDetail(scale);
+    // Waste mode fills the view with the basket, except while the user draws the area.
+    const [x0, y0, x1, y1] = f.waste && !this.onArea ? f.waste.area : [0, 0, 1, 1];
+    const scale = Math.min(w / ((x1 - x0) * width), h / ((y1 - y0) * height));
+    this.box = { x: w / 2 - ((x0 + x1) / 2) * width * scale, y: h / 2 - ((y0 + y1) / 2) * height * scale, scale };
+    if (this.source === "camera" && f.picture) { drawCamera(this.canvas, f.picture, f.rotation_deg / 90); this.image = null; }
+    else if (this.detail && f.picture && this.painter) this.drawDetail(scale);
     else this.drawMeasured();
     Object.assign(this.canvas.style, {
       left: `${this.box.x}px`, top: `${this.box.y}px`,
@@ -85,7 +118,8 @@ export class DepthView {
         light[i] = brightness[i] * 255;
       }
     }
-    const outWidth = Math.max(1, Math.round(width * scale * devicePixelRatio)), outHeight = Math.max(1, Math.round(height * scale * devicePixelRatio));
+    const size = Math.min(scale * devicePixelRatio, 2048 / Math.max(width, height));
+    const outWidth = Math.max(1, Math.round(width * size)), outHeight = Math.max(1, Math.round(height * size));
     const painted = this.painter.paint({
       depth: shown, brightness: light, width, height, picture: f.picture, turns: f.rotation_deg / 90, near: this.near, far: this.far,
     }, outWidth, outHeight);
@@ -146,7 +180,8 @@ export class DepthView {
       }
       c.setLineDash([]);
     }
-    if (this.showBoxes) {
+    if (f.waste || this.drag) this.drawWaste(c, f, label);
+    if (this.showBoxes && !f.waste) {
       c.lineWidth = 2;
       for (const o of f.detection.obstacles.slice(0, 8).reverse()) {
         const [u0, v0, u1, v1] = o.bbox;
@@ -158,6 +193,27 @@ export class DepthView {
         label(`${o.distance_m.toFixed(2)} m${o.drop_off ? " drop" : ""}`, left, top);
       }
     }
+  }
+
+  drawWaste(c, f, label) {
+    const { x, y, scale } = this.box;
+    const at = ([u, v]) => [x + u * f.width * scale, y + v * f.height * scale];
+    const line = (points, close) => {
+      c.beginPath();
+      points.forEach((p, i) => (i ? c.lineTo(...at(p)) : c.moveTo(...at(p))));
+      if (close) c.closePath();
+      for (const [colour, width] of [["#0b0f12", 5], ["#ffffff", 2]]) { c.strokeStyle = colour; c.lineWidth = width; c.stroke(); }
+    };
+    const [x0, y0, x1, y1] = this.drag ?? f.waste.area;
+    c.setLineDash([6, 5]);
+    line([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], true);
+    c.setLineDash([]);
+    const item = f.waste?.item;
+    if (!item || this.drag) return;
+    line(item.path, false);
+    line(item.polygon, true);
+    const top = at(item.polygon.reduce((a, b) => (b[1] < a[1] ? b : a)));
+    label(item.still ? `${item.measured ? "" : "about "}${sizeText(item)}` : `${item.speed_m_s.toFixed(1)} m/s`, top[0] + 8, Math.max(2, top[1] - 24));
   }
 
   drawProbe() {
