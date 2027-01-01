@@ -1,0 +1,29 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Local configuration and secrets
+config/local.json
+.env
+.env.*
+# Apple signing material: never commit
+*.p12
+*.cer
+*.certSigningRequest
+*.p8
+*.mobileprovision
+*.provisionprofile
+ios/**/Local.xcconfig
+# Xcode
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.ipa
+*.dSYM*
+*.xcarchive
+.DS_Store
+# Logs
+*.log
+logs/

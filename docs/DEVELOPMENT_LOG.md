@@ -1,0 +1,32 @@
+# Development log
+
+## 2027-01-01
+
+**Environment found:** Windows 11, Core Ultra 9 275HX, 32 GB, RTX 5070 Laptop. Python 3.14, Git and Node are installed. GitHub CLI, WSL, Docker and Swift are not. Wi-Fi uses the Public firewall profile.
+
+**Done and tested on Windows, with simulated data only**
+- LDR1 protocol, perception engine, server, simulator and dashboard.
+- Automated tests, several of which run over real WebSocket connections.
+- Dashboard checked in a browser: landscape, portrait and loss of depth.
+
+**Written, not compiled and not run:** the iPhone app, its Swift tests, the GitHub workflow.
+
+**Not started:** ROS 2 (postponed), real LiDAR measurements.
+
+**Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:
+
+| Frames per second | Shown | Latency, median / p95 | Processing, median | Server CPU, share of one core |
+|---:|---:|---|---:|---:|
+| 10 | 10 | 24 / 28 ms | 16 ms | 24 % |
+| 30 | 30 | 23 / 26 ms | 16 ms | 95 % |
+| 60 | 60 | 17 / 33 ms | 11 ms | 163 % |
+
+The server used 87 to 96 MB of memory.
+
+**Decisions**
+- Open3D is not used. NumPy and OpenCV cover the present needs with a much smaller installation.
+- The phone sends raw sensor orientation and unscaled intrinsics. Rotation and scaling run on the server, where they can be tested.
+- Acknowledgements limit frames in flight, because a finished `send` on the phone only means that the data reached a local buffer.
+- Lateness is measured against the fastest delivery on the connection, because the two clocks are not synchronised.
+- The state is UNKNOWN if even one forward sector lacks trusted depth. Long corridors beyond the sensor's range therefore read UNKNOWN, on purpose.
+- Three.js 0.188.0 is stored in the repository, so the dashboard works without internet.

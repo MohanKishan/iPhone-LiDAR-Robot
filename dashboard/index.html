@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LiDAR Perception</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports": {"three": "./vendor/three/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<header>
+  <h1>LiDAR Perception</h1>
+  <span id="source" class="tag">No sensor</span>
+  <span id="connection" class="link"><i></i><span>Connecting</span></span>
+  <div id="safety" class="safety" data-state="UNKNOWN" role="status">
+    <strong>UNKNOWN</strong><span>no sensor data</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel depth">
+    <div class="bar"><h2>Depth</h2><span id="depth-info" class="muted"></span></div>
+    <div class="stage" id="depth-stage">
+      <canvas id="depth"></canvas>
+      <canvas id="depth-overlay"></canvas>
+      <div id="probe" class="probe" hidden></div>
+      <div class="notice" data-notice>Waiting for a sensor</div>
+    </div>
+    <div class="legend">
+      <span id="legend-near">0.2 m</span><canvas id="legend" width="256" height="1"></canvas><span id="legend-far">5.0 m</span>
+      <span class="key"><i class="hatch"></i>No valid depth</span>
+    </div>
+    <div class="controls">
+      <label>Near <input id="near" type="range" min="0" max="4.5" step="0.1" value="0.2"></label>
+      <label>Far <input id="far" type="range" min="0.5" max="10" step="0.1" value="5"></label>
+      <label><input id="boxes" type="checkbox" checked> Obstacles</label>
+      <label><input id="regions" type="checkbox"> Regions</label>
+    </div>
+  </section>
+
+  <section class="panel cloud">
+    <div class="bar"><h2>Point cloud</h2><span id="cloud-info" class="muted"></span></div>
+    <div class="stage" id="cloud-stage"><div class="notice" data-notice>Waiting for a sensor</div></div>
+    <p class="muted hint">Drag to rotate, right-drag to pan, scroll to zoom. Axes: red forward, green left, blue up. Grid squares are 0.5 m.</p>
+    <div class="controls">
+      <label>Point size <input id="size" type="range" min="1" max="8" step="0.5" value="2.5"></label>
+      <label>Max points <input id="density" type="range" min="1000" max="50000" step="1000" value="20000"></label>
+      <label>Colour <select id="colour"><option value="depth">Depth</option><option value="class">Class</option></select></label>
+      <button id="reset" type="button">Reset view</button>
+    </div>
+  </section>
+
+  <section class="panel distances">
+    <div class="bar"><h2>Distance</h2><span class="muted">median depth</span></div>
+    <div class="cross">
+      <div data-region="upper"><span>Upper</span><b>–</b></div>
+      <div data-region="left"><span>Left</span><b>–</b></div>
+      <div data-region="centre"><span>Centre</span><b>–</b></div>
+      <div data-region="right"><span>Right</span><b>–</b></div>
+      <div data-region="lower"><span>Lower</span><b>–</b></div>
+    </div>
+    <p class="minimum"><span>Minimum valid</span><b id="minimum">–</b></p>
+  </section>
+
+  <section class="panel space">
+    <div class="bar"><h2>Free space</h2><span class="muted">from above</span></div>
+    <canvas id="space"></canvas>
+    <div class="legend"><span class="key"><i class="free"></i>Free</span><span class="key"><i class="occupied"></i>Obstacle</span><span class="key"><i class="hatch"></i>Unknown</span></div>
+  </section>
+
+  <section class="panel obstacles">
+    <div class="bar"><h2>Obstacles</h2><span id="ground" class="muted"></span></div>
+    <table><thead><tr><th>Distance</th><th>Bearing</th><th>Width</th><th>Height</th></tr></thead><tbody id="obstacles"></tbody></table>
+  </section>
+
+  <section class="panel system">
+    <div class="bar"><h2>System</h2></div>
+    <dl id="stats"></dl>
+  </section>
+
+  <section class="panel settings">
+    <div class="bar"><h2>Detection settings</h2><span class="muted">until the server restarts</span></div>
+    <form id="settings">
+      <label>Stop distance (m)<input name="stop_distance_m" type="number" step="0.05" min="0.05"></label>
+      <label>Warning distance (m)<input name="warn_distance_m" type="number" step="0.05" min="0.1"></label>
+      <label>Detection range (m)<input name="detection_range_m" type="number" step="0.1" min="0.3" max="20"></label>
+      <label>Forward view (°)<input name="forward_fov_deg" type="number" step="1" min="5" max="120"></label>
+      <label>Min obstacle height (m)<input name="min_obstacle_height_m" type="number" step="0.01" min="0.01" max="1"></label>
+      <label>Lens height (m)<input name="camera_height_m" type="number" step="0.01" min="0.01" max="5" placeholder="auto"></label>
+      <label>Min confidence<select name="min_confidence"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
+      <label>Image rotation<select name="image_rotation"><option value="auto">Auto</option><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
+      <label class="check"><input name="noise_filter" type="checkbox"> Noise filter</label>
+      <label class="check"><input name="temporal_filter" type="checkbox"> Smooth over time</label>
+      <div class="submit"><button type="submit">Apply</button><span id="settings-result" role="status"></span></div>
+    </form>
+  </section>
+</main>
+<footer>For monitoring only. Robot safety must not depend on this page or on the iPhone alone.</footer>
+</body>
+</html>

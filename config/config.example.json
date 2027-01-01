@@ -1,0 +1,15 @@
+{
+  "host": "0.0.0.0",
+  "port": 8000,
+  "sensor_timeout_s": 0.5,
+  "max_frame_lag_s": 0.5,
+  "sensor_token": null,
+  "perception": {
+    "min_confidence": 1,
+    "detection_range_m": 4.0,
+    "warn_distance_m": 1.2,
+    "stop_distance_m": 0.5,
+    "forward_fov_deg": 40.0,
+    "camera_height_m": null
+  }
+}

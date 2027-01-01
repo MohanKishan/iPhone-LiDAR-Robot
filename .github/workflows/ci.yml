@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r server/requirements.txt
+      - run: python -m pytest -q
+  ios:
+    # Compiles the app and compares its bytes with Python's. No signing, no device.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - run: swift test --package-path ios/LDRProtocol
+      - run: >
+          xcodebuild build -project ios/LiDARStreamer/LiDARStreamer.xcodeproj
+          -scheme LiDARStreamer -destination "generic/platform=iOS"
+          CODE_SIGNING_ALLOWED=NO

@@ -1,0 +1,10 @@
+// Shared build settings. Put your own team and bundle identifier in
+// Local.xcconfig, next to this file. Git ignores it:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   PRODUCT_BUNDLE_IDENTIFIER = com.yourname.LiDARStreamer
+PRODUCT_BUNDLE_IDENTIFIER = com.example.LiDARStreamer
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+
+#include? "Local.xcconfig"
