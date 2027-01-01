@@ -4,27 +4,105 @@ Turns an iPhone with LiDAR into a wireless depth sensor. The phone streams ARKit
 
 **Status:** the Windows side works, and the app has streamed real LiDAR from an iPhone. The accuracy of the distances has not been checked with a tape measure yet. ROS 2 is planned.
 
-## Start
+## Install
 
-Once:
+### What you need
 
+- A computer with Windows 10 or 11
+- An iPhone with LiDAR (a Pro model from iPhone 12 Pro on) and iOS 17 or newer. You can try everything except live depth without one
+- A USB cable and a free Apple Account, to put the app on the iPhone
+- A Wi-Fi network for both devices, or the iPhone's own hotspot
+
+No Mac and no paid Apple membership are needed.
+
+### 1. Set up the computer
+
+Open PowerShell and install [Python](https://www.python.org/downloads/) 3.11 or newer and [Git](https://git-scm.com/downloads), if you do not have them:
+
+```powershell
+winget install Python.Python.3.13 Git.Git
+```
+
+Close PowerShell and open it again, so that it finds them. Then download the project and set it up:
+
+```powershell
+git clone https://github.com/MohanKishan/iPhone-LiDAR-Robot.git
+```
+```powershell
+cd iPhone-LiDAR-Robot
+```
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
 ```powershell
 .\scripts\setup.ps1
 ```
 
-With simulated depth:
+`Set-ExecutionPolicy` lets Windows run the project's scripts. `setup.ps1` puts the Python packages in a `.venv` folder inside the project and changes nothing else. If you downloaded the ZIP instead of using Git, first run `Get-ChildItem -Recurse *.ps1 | Unblock-File` in the project folder.
+
+### 2. Try it without an iPhone
 
 ```powershell
 .\scripts\start_all.ps1 -Simulate
 ```
 
-With the iPhone, after [installing the app](docs/IOS_BUILD.md) and running `scripts\allow_iphone.ps1` once as administrator:
+The dashboard opens at http://localhost:8000 and shows a simulated room, labelled **SIMULATION**. Close the simulator's window to stop it. To stop the server, close its window too.
+
+### 3. Put the app on the iPhone
+
+1. Sign in to GitHub, open [the builds](https://github.com/MohanKishan/iPhone-LiDAR-Robot/actions/workflows/ci.yml), choose the newest one with a green tick, and download **LiDARStreamer-unsigned** under Artifacts. Unzip it to get `LiDARStreamer.ipa`. GitHub deletes builds after 90 days; if none is left, fork this repository and run the **CI** workflow in your copy.
+2. Install [Sideloadly](https://sideloadly.io/) and the versions of iTunes and iCloud that its site links to, not the ones from the Microsoft Store.
+3. Connect the iPhone by USB, unlock it and tap **Trust**.
+4. Drag `LiDARStreamer.ipa` into Sideloadly, enter your Apple Account and press **Start**. Sideloadly is a third-party tool that signs the app with your account. You can use a separate Apple Account for it.
+5. On the iPhone, open **Settings > General > VPN & Device Management**, tap your account and trust it.
+6. Turn on **Settings > Privacy & Security > Developer Mode** and restart when asked. If the switch is missing, look again after step 4.
+
+With a free account the app stops opening after 7 days. Repeat step 4 to renew it; your settings stay. [Other ways to install the app](docs/IOS_BUILD.md) need a paid Apple membership.
+
+### 4. Stream live depth
+
+1. Let the iPhone reach the computer. Do this once, and accept the administrator prompt:
+
+   ```powershell
+   Start-Process powershell -Verb RunAs -ArgumentList "-NoExit -ExecutionPolicy Bypass -File `"$PWD\scripts\allow_iphone.ps1`""
+   ```
+
+2. Connect both devices to the same Wi-Fi, or the computer to the iPhone's hotspot.
+3. Start the server and the dashboard:
+
+   ```powershell
+   .\scripts\start_all.ps1
+   ```
+
+4. Press **Connect iPhone** in the dashboard and scan the code with the iPhone's Camera app, or type the address shown there into the app.
+5. Tap **Start streaming** and allow Camera and Local Network.
+
+The label at the top changes to **LIVE – iPhone LiDAR**.
+
+### If it does not connect
+
+| Problem | Try |
+|---|---|
+| The app keeps reconnecting | Use the iPhone's hotspot instead of the Wi-Fi. Many guest, school and office networks keep devices apart |
+| It worked before, but not today | The computer's address changes with the network. Press **Connect iPhone** for the current one |
+| No Local Network question appeared | On the iPhone: Settings > Privacy & Security > Local Network, and turn on LiDAR Streamer |
+| "The laptop is not answering" | Run step 4.1, and turn off any VPN on both devices |
+| The app no longer opens | The 7 days are over. Install it again with Sideloadly |
+| Windows refuses to run scripts | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| "Could not create the Python environment" | Install Python with the command in step 1, then open a new PowerShell window |
+
+### Update
 
 ```powershell
-.\scripts\start_all.ps1
+git pull
+```
+```powershell
+.\scripts\setup.ps1
 ```
 
-The dashboard is at http://localhost:8000. Press **Connect iPhone** there and scan the code with the iPhone's Camera app. If Windows refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+Then restart the server, and refresh the dashboard with Ctrl+F5.
+
+## Scripts
 
 | Script | Does |
 |---|---|

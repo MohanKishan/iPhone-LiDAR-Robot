@@ -2,11 +2,7 @@
 
 ## Free, from Windows
 
-1. On GitHub, open Actions > the newest green run > Artifacts, download **LiDARStreamer-unsigned** and unzip it.
-2. Install it with [Sideloadly](https://sideloadly.io/), a third-party tool, over USB with a free Apple Account. Installing again over the old version keeps its settings.
-3. On the iPhone, turn on Settings > Privacy & Security > Developer Mode.
-
-With a free account the app stops opening after 7 days. Repeat step 2 to renew it. Then continue with [Connect to the laptop](#6-connect-to-the-laptop).
+Follow the steps in the [README](../README.md#3-put-the-app-on-the-iphone).
 
 The rest of this page is the paid route through TestFlight.
 
@@ -16,25 +12,18 @@ You need the Mac only to build and upload. Once the app is installed, the iPhone
 
 **A cloud Mac cannot see your iPhone by USB or Wi-Fi**, so the app reaches the phone through TestFlight. TestFlight needs a paid [Apple Developer Program](https://developer.apple.com/programs/) membership.
 
-## 1. Put the repository on GitHub, from Windows
+## 1. Fork the repository
 
-Create an empty **private** repository on github.com, then run:
+Press **Fork** on GitHub, then enable workflows on the **Actions** tab of your copy.
 
-```powershell
-git remote add origin https://github.com/YOUR_NAME/iPhone-LiDAR-Robot.git
-```
-```powershell
-git push -u origin main
-```
-
-Every push also starts `.github/workflows/ci.yml`. It compiles the app on a Mac that belongs to GitHub and checks that Swift and Python produce the same bytes. Look at this result first: it finds compile errors before you pay for Mac time. (Mac minutes on private repositories count towards your GitHub allowance at a higher rate.)
+Every push also starts `.github/workflows/ci.yml`. It compiles the app on a Mac that belongs to GitHub and checks that Swift and Python produce the same bytes. Look at this result first: it finds compile errors before you pay for Mac time.
 
 ## 2. Prepare the Cloud Mac, once
 
 1. Connect with the method your provider gives you, usually VNC or its own remote desktop client.
 2. Install Xcode 26 or later from the App Store. Apple has required this version for uploads since April 2026. Open it once and let it install the iOS platform.
 3. In Terminal, run `xcode-select --install` if `git --version` does not work.
-4. Clone: `git clone https://github.com/YOUR_NAME/iPhone-LiDAR-Robot.git`. GitHub asks for a personal access token instead of a password.
+4. Clone: `git clone https://github.com/YOUR_NAME/iPhone-LiDAR-Robot.git`.
 
 It is a rented computer: sign out of Xcode, GitHub and your Apple Account before you give it back.
 
@@ -85,7 +74,7 @@ The dashboard label must change from "No sensor" to **LIVE – iPhone LiDAR**.
 
 ## First check with real data
 
-Nothing here has run on a phone yet, so confirm these before you trust the numbers:
+The app has streamed from one iPhone, but its distances have not been compared with a tape measure. Confirm these before you trust the numbers:
 
 1. Point the phone at a flat wall, 1.00 m and then 2.00 m away by tape measure. Compare the centre distance.
 2. Hold it upright and sideways. The image must stay upright both times.
