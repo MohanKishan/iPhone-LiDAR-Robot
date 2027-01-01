@@ -31,6 +31,6 @@ export class CloseUp {
     const blind = near > 0.3 * frame.state.length;
     if (distance) this.active = distance(0.9) < (this.active ? 1.8 : 1.5);
     if (distance) this.onTable = distance(0.9) < (this.onTable ? 1.0 : 0.8); // near enough for heights in millimetres
-    this.tooClose = blind || Boolean(distance && distance(0.5) < (this.tooClose ? 0.22 : 0.2));
+    this.tooClose = blind || Boolean(distance && distance(0.5) < (this.tooClose ? 0.17 : 0.15));
   }
 }

@@ -1,6 +1,6 @@
 import { CloudView } from "./cloud-view.js";
 import { CloseUp, spread } from "./close-up.js";
-import { LUT } from "./colormap.js";
+import { LUT, boosted } from "./colormap.js";
 import { DepthView } from "./depth-view.js";
 import { drawCamera } from "./detail.js";
 import "./connect.js";
@@ -207,8 +207,14 @@ $("record").onclick = async () => {
 
 const legend = $("legend").getContext("2d");
 const gradient = legend.createImageData(256, 1);
-for (let i = 0; i < 256; i++) gradient.data.set([LUT[i * 3], LUT[i * 3 + 1], LUT[i * 3 + 2], 255], i * 4);
-legend.putImageData(gradient, 0, 0);
+function drawLegend() {
+  for (let i = 0; i < 256; i++) {
+    const c = 3 * (byHeight ? Math.round(boosted(i / 255) * 255) : i);
+    gradient.data.set([LUT[c], LUT[c + 1], LUT[c + 2], 255], i * 4);
+  }
+  legend.putImageData(gradient, 0, 0);
+}
+drawLegend();
 
 function setRange(changed) {
   let near = Number($("near").value), far = Number($("far").value);
@@ -223,7 +229,9 @@ function setRange(changed) {
   cloudView?.recolour(near, far);
 }
 
+let legendFor = false;
 function useRange(near, far) {
+  if (legendFor !== byHeight) { legendFor = byHeight; drawLegend(); }
   if (byHeight) {
     depthView.near = near;
     depthView.far = far;

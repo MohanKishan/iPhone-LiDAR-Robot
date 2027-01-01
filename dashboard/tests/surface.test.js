@@ -47,13 +47,26 @@ test("no surface in clutter or without depth", () => {
   assert.equal(surface.find(Float32Array.from({ length: W * H }, () => 0.2 + Math.random()), view), false);
 });
 
-test("averaging needs a phone that stands still, and lets real changes through", () => {
-  const pose = (x) => [[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
-  const steady = new Steady(), zero = new Float32Array(1);
-  const add = (z, x = 0) => steady.add({ depth: Float32Array.of(z), uncertain: zero, world_from_optical: pose(x), session_id: 1 })[0];
+test("the surface keeps its place while the phone moves", () => {
+  const at = (z) => [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, z], [0, 0, 0, 1]];
+  const surface = new Surface();
+  surface.find(new Float32Array(W * H).fill(0.3), { ...view, world_from_optical: at(0) });
+  surface.follow({ ...view, world_from_optical: at(0.05) }); // 50 mm nearer
+  assert.ok(Math.abs(surface.height(0.25, 30, 20)) < 1e-6 && Math.abs(surface.height(0.22, 90, 70) - 0.03) < 1e-6);
+});
+
+test("averaging follows a moving phone and lets real changes through", () => {
+  const steady = new Steady(), lens = { fx: 20, fy: 20, cx: 7.5, cy: 5.5 };
+  const pose = (x, z) => [[1, 0, 0, x], [0, 1, 0, 0], [0, 0, 1, z], [0, 0, 0, 1]];
+  const add = (z, x = 0, forward = 0) => steady.add({
+    depth: new Float32Array(16 * 12).fill(z), uncertain: new Float32Array(16 * 12), width: 16, height: 12,
+    intrinsics: lens, world_from_optical: pose(x, forward), session_id: 1,
+  })[6 * 16 + 8];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-5, `${a} is not ${b}`);
   add(0.3);
-  assert.ok(Math.abs(add(0.305) - 0.301) < 1e-6);
-  assert.ok(Math.abs(add(0.25) - 0.25) < 1e-6, "an item arrives");
-  assert.ok(Math.abs(add(0.254, 0.01) - 0.254) < 1e-6, "the phone moved");
-  assert.equal(add(0, 0.01), 0);
+  near(add(0.305), 0.3006);
+  near(add(0.25), 0.25); // an item arrives
+  near(add(0.255, 0.01), 0.2506); // the phone moved sideways
+  near(add(0.2456, 0.01, 0.01), 0.2406 + 0.12 * 0.005); // and forward
+  near(add(0), 0);
 });

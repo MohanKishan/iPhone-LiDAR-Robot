@@ -1,4 +1,4 @@
-import { LUT, lutOffset } from "./colormap.js";
+import { LUT, boosted, lutOffset } from "./colormap.js";
 import { DetailPainter, drawCamera } from "./detail.js";
 import { relief } from "./relief.js";
 import { sizeText } from "./waste.js";
@@ -143,8 +143,9 @@ export class DepthView {
     const pixels = this.image.data;
     for (let i = 0, p = 0; i < depth.length; i++, p += 4) {
       if (state[i] === 0 || (showUncertain && uncertain[i] > 0)) {
-        const value = surface ? -surface.height(all[i], i % width, (i / width) | 0) : all[i];
-        const c = lutOffset(value, this.near, this.far);
+        const c = surface
+          ? lutOffset(boosted((-surface.height(all[i], i % width, (i / width) | 0) - this.near) / (this.far - this.near)), 0, 1)
+          : lutOffset(all[i], this.near, this.far);
         const b = brightness[i];
         pixels[p] = LUT[c] * b; pixels[p + 1] = LUT[c + 1] * b; pixels[p + 2] = LUT[c + 2] * b;
       } else {

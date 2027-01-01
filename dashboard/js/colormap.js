@@ -10,6 +10,13 @@ for (let i = 0; i < 256; i++) {
   for (let c = 0; c < 3; c++) LUT[i * 3 + c] = ANCHORS[k][c] + (x - k) * (ANCHORS[k + 1][c] - ANCHORS[k][c]);
 }
 
+/** Low objects get more of the colours than tall ones: share of the scale for a share of the height. */
+export const LOW_BOOST = 0.6;
+/** The surface itself stays out of the darkest colours, where shading would not show. */
+export const SURFACE_PLACE = 0.86;
+/** Position in the colour scale, for t from 0 at the top of the heights to 1 at the surface below them. */
+export const boosted = (t) => SURFACE_PLACE * (1 - (1 - Math.min(1, Math.max(0, t))) ** LOW_BOOST);
+
 /** Offset into a 256-entry RGB table for a depth within [near, far]. */
 export function lutOffset(depth, near, far) {
   const x = ((depth - near) / (far - near)) * 255;

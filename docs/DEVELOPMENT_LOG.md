@@ -42,7 +42,9 @@
 
 **Close-up view:** a real screw box at 0.13 m looked flat, because the fixed colours cover 0.2 to 5 m and the phone was too close. Checked with a real iPhone recording (0.5 to 1.4 m) and with the simulated basket at 0.4 and 0.17 m. The screw box itself has not been seen again yet. The shading takes about 2 ms per frame.
 
-**Height colours:** a tilted table and the drop behind its edge used up the colours, so a real bowl still looked flat. Close objects are now coloured by height above the surface found under them. Checked with the simulated basket (walls 73 mm by the legend) and, for the distance colours, with a real recording. Not yet checked on a real table. Finding the surface and averaging take about 1.5 ms per frame.
+**Height colours:** a tilted table and the drop behind its edge used up the colours, so a real bowl still looked flat. Close objects are now coloured by height above the surface found under them. Checked with the simulated basket (walls 73 mm by the legend) and, for the distance colours, with a real recording. Finding the surface and averaging take about 2 ms per frame.
+
+**Checked on a real table** (iPhone recording `2027-01-02_002136`, 621 frames, hand-held, two small bowls): the table was found in every frame. Averaging now follows the phone's motion and ran in 620 frames instead of 295. The table level moved by 0.13 mm between frames (median) instead of 0.8 mm. A bowl shows its rim and hollow, clearest at about 20 cm. Heights were not compared with a ruler.
 
 **Not started:** ROS 2 (postponed), accuracy check of real distances.
 

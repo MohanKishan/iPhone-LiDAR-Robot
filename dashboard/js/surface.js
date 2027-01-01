@@ -4,6 +4,7 @@
 const TOLERANCE_M = 0.006;
 const SAMPLE_STEP = 5;
 const FOUND = 0.3, LOST = 0.2; // share of the samples on the surface
+const BLEND = 0.15; // of the newest frame's surface
 const KEEP = 1.25; // another surface must be this much larger to take over
 
 /** Least squares for a symmetric 3 x 3 system, or null if the points lie on a line. */
@@ -29,8 +30,24 @@ export class Surface {
     return (1 - z * (a * u + b * v + c)) * scale;
   }
 
+  /** The surface stays where it is in the room while the phone moves. */
+  follow({ intrinsics: k, world_from_optical: now }) {
+    const before = this.pose;
+    this.pose = now;
+    if (!this.plane || !before || !now) return;
+    const [a, b, c] = this.plane, n = [a * k.fx, b * k.fy, a * k.cx + b * k.cy + c];
+    const world = [0, 1, 2].map((i) => before[i][0] * n[0] + before[i][1] * n[1] + before[i][2] * n[2]);
+    const s = 1 + world.reduce((sum, w, i) => sum + w * (before[i][3] - now[i][3]), 0);
+    if (!(s > 0.1)) { this.plane = null; return; }
+    const [x, y, z] = [0, 1, 2].map((j) => (now[0][j] * world[0] + now[1][j] * world[1] + now[2][j] * world[2]) / s);
+    const p = [x / k.fx, y / k.fy];
+    this.plane = Surface.of([...p, z - p[0] * k.cx - p[1] * k.cy], k);
+  }
+
   /** depth: metres, 0 where unknown. Looks only inside area. Returns whether there is a surface. */
-  find(depth, { width, height, intrinsics: k }, [x0, y0, x1, y1] = [0, 0, 1, 1]) {
+  find(depth, frame, [x0, y0, x1, y1] = [0, 0, 1, 1]) {
+    const { width, height, intrinsics: k } = frame;
+    this.follow(frame);
     const points = [];
     for (let v = Math.floor(y0 * height); v < y1 * height && v < height; v += SAMPLE_STEP) {
       for (let u = Math.floor(x0 * width); u < x1 * width && u < width; u += SAMPLE_STEP) {
@@ -73,12 +90,13 @@ export class Surface {
     }
     if (best) { best = refine(best); most = count(best); }
     const keep = old && most < KEEP * oldCount;
-    this.plane = keep ? old : best;
+    const steady = this.plane;
+    this.plane = keep ? Surface.of([0, 1, 2].map((i) => steady[i] + (old[i] - steady[i]) * BLEND), k) : best;
     this.found = Boolean(this.plane) && (keep ? oldCount : most) > (this.found ? LOST : FOUND) * points.length;
     if (!this.found) this.plane = null;
     if (this.found) {
       const raised = points.map(([u, v, z]) => this.height(z, u, v)).filter((h) => h > TOLERANCE_M).sort((a, b) => a - b);
-      this.top = raised.length > 0.01 * points.length ? raised[Math.floor(0.95 * raised.length)] : 0;
+      this.top = raised.length > 0.01 * points.length ? raised[Math.floor(0.9 * raised.length)] : 0;
     }
     return this.found;
   }

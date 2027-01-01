@@ -1,13 +1,17 @@
 // Draws depth finer than the LiDAR measures it. Every output pixel takes the weighted mean of the
 // depth pixels around it, and the camera picture decides which of them lie on the same surface.
 // The result is an estimate for the eye: obstacle detection and distances never use it.
-import { LUT } from "./colormap.js";
+import { LOW_BOOST, LUT, SURFACE_PLACE } from "./colormap.js";
 
 /** GLSL ES 3.00. What a depth is coloured by: the distance, or minus the height above a surface (see surface.js). */
 export const COLOUR_VALUE = `
   uniform vec4 surface;
   float colourValue(vec2 uv, float z) {
     return surface.w > 0.0 ? (z * dot(surface.xyz, vec3(uv * depthSize - 0.5, 1.0)) - 1.0) * surface.w : z;
+  }
+  float colourPlace(vec2 uv, float z, float near, float far) {
+    float t = clamp((colourValue(uv, z) - near) / (far - near), 0.0, 1.0);
+    return surface.w > 0.0 ? ${SURFACE_PLACE} * (1.0 - pow(1.0 - t, ${LOW_BOOST})) : t;
   }`;
 
 /** GLSL ES 3.00. Needs the uniforms below; `uv` runs over the upright image from its top left corner. */
@@ -75,7 +79,7 @@ const fragmentShader = `#version 300 es
       colour = vec4(mod(pixel.x + pixel.y, 4.0) < 2.0 ? vec3(30.0, 38.0, 44.0) / 255.0 : vec3(75.0, 89.0, 99.0) / 255.0, 1.0);
       return;
     }
-    float t = clamp((colourValue(uv, z) - near) / (far - near), 0.0, 1.0);
+    float t = colourPlace(uv, z, near, far);
     colour = vec4(texture(scale, vec2((t * 255.0 + 0.5) / 256.0, 0.5)).rgb * texture(brightness, uv).r, 1.0);
     if (mixed) {
       float lit = mix(0.6, 1.2, texture(brightness, uv).r);

@@ -18,7 +18,7 @@ test("distances in view are found to 2 mm", () => {
 test("close-up starts for near scenes only and does not flicker", () => {
   const close = new CloseUp();
   for (const [z, active, tooClose] of [[2, false, false], [1.6, false, false], [0.4, true, false], [1.6, true, false],
-    [0.13, true, true], [0.21, true, true], [0.3, true, false], [1.9, false, false]]) {
+    [0.13, true, true], [0.16, true, true], [0.3, true, false], [1.9, false, false]]) {
     close.update(frame(() => z));
     assert.deepEqual([close.active, close.tooClose], [active, tooClose], `${z} m`);
   }

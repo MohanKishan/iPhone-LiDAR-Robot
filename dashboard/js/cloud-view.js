@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { LINEAR_LUT, linear } from "./cloud-colours.js";
-import { lutOffset } from "./colormap.js";
+import { boosted, lutOffset } from "./colormap.js";
 import { DetailCloud } from "./detail-cloud.js";
 import { RoomMap } from "./room-map.js";
 
@@ -160,7 +160,8 @@ export class CloudView {
       if (this.mode === "class") {
         out.set(CLASS_COLOURS[f.classes[i / 3]], i);
       } else {
-        const c = lutOffset((p[i] * fx + p[i + 1] * fy + p[i + 2] * fz - shift) * scale, near, far);
+        const value = (p[i] * fx + p[i + 1] * fy + p[i + 2] * fz - shift) * scale;
+        const c = f.surface ? lutOffset(boosted((value - near) / (far - near)), 0, 1) : lutOffset(value, near, far);
         out[i] = LINEAR_LUT[c]; out[i + 1] = LINEAR_LUT[c + 1]; out[i + 2] = LINEAR_LUT[c + 2];
       }
     }

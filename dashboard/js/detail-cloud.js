@@ -38,7 +38,7 @@ export class DetailCloud {
           if (z <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec3 optical = vec3((uv * depthSize - 0.5 - centre) / focal, 1.0) * z;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(levelFromOptical * optical, 1.0);
-          float t = clamp((colourValue(uv, z) - near) / (far - near), 0.0, 1.0);
+          float t = colourPlace(uv, z, near, far);
           tint = textureLod(scale, vec2((t * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
           float lit = textureLod(light, uv, 0.0).r;
           tint = photo ? textureLod(camera, cameraAt(uv), 0.0).rgb * mix(1.0, lit, 0.5) : tint * lit;
