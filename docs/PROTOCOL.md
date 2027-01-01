@@ -64,4 +64,4 @@ Give it a new `Source` value in `server/protocol.py` and send the same layout. I
 
 ## LDV1, server to viewers
 
-`ws://<laptop>:8000/ws/view` sends JSON status text four times a second, and a binary message per processed frame: `LDV1`, u32 JSON length, JSON, then arrays. The JSON's `sections` gives each array's type, shape and offset, counted from the end of the JSON. Arrays: `depth` (Float32, 0 where invalid), `state` (why a pixel was rejected), `points` (level frame) and `classes`. A viewer may send `{"max_points": 20000}`.
+`ws://<laptop>:8000/ws/view` sends JSON status text four times a second, and a binary message per processed frame: `LDV1`, u32 JSON length, JSON, then arrays. The JSON's `sections` gives each array's type, shape and offset, counted from the end of the JSON. Arrays: `depth` (Float32, 0 where invalid), `state` (why a pixel was rejected), `uncertain` (Float32 depth of low-confidence pixels, 0 elsewhere; for display only, perception never uses it), `points` (level frame) and `classes`. A viewer may send `{"max_points": 20000}`.

@@ -177,6 +177,13 @@ function setRange(changed) {
 }
 $("near").oninput = () => setRange("near");
 $("far").oninput = () => setRange("far");
+$("smooth").onchange = (e) => {
+  depthView.smooth = e.target.checked;
+  $("depth").classList.toggle("soft", e.target.checked);
+  $("key-dim").hidden = !e.target.checked;
+  depthView.draw();
+};
+$("smooth").dispatchEvent(new Event("change")); // browsers may restore the box
 $("boxes").onchange = (e) => { depthView.showBoxes = e.target.checked; depthView.draw(); };
 $("regions").onchange = (e) => { depthView.showRegions = e.target.checked; depthView.draw(); };
 $("density").oninput = (e) => connection.setMaxPoints(Number(e.target.value));

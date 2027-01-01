@@ -159,3 +159,23 @@ def test_minimum_ignores_a_few_stray_pixels():
     depth[0, :5] = 0.2
     assert measure(depth, depth > 0)["minimum_m"] == 3.0
     assert measure(depth, np.zeros(depth.shape, bool))["minimum_m"] is None
+
+
+def test_uncertain_depth_is_kept_apart_from_measurements():
+    """Viewers may show low-confidence depth, but perception must not see it."""
+    from server.engine import PerceptionEngine
+    from server.view_protocol import decode_view, encode_view
+
+    from .helpers import make_frame
+
+    depth = np.full((192, 256), 2.0, np.float32)
+    confidence = np.full(depth.shape, 2, np.uint8)
+    confidence[:, :100] = 0
+    depth[:, :50] = 0  # low confidence and no reading at all
+    result = PerceptionEngine().process(make_frame(depth=depth, confidence=confidence))
+    header, arrays = decode_view(encode_view(result, 1, 100_000))
+    low = arrays["state"] == PixelState.LOW_CONFIDENCE
+    assert low.sum() == 50 * 192
+    assert (arrays["uncertain"][low] == 2).all() and not arrays["uncertain"][~low].any()
+    assert not arrays["depth"][low].any()
+    assert header["total_points"] == (arrays["state"] == PixelState.VALID).sum()

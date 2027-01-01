@@ -37,6 +37,7 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> byt
     sections = {
         "depth": clean.depth.astype("<f4"),
         "state": clean.state,
+        "uncertain": clean.uncertain.astype("<f4"),
         "points": points[chosen].astype("<f4"),
         "classes": classes[chosen],
     }

@@ -1,5 +1,8 @@
 import { LUT, lutOffset } from "./colormap.js";
 
+const LOW_CONFIDENCE = 2;
+const DIM = 0.45; // brightness of low-confidence depth
+const FADE_MS = 150;
 const STATES = ["", "No reading", "Low confidence", "Too near", "Beyond range", "Noise"];
 // Same fractions as server/distance.py: top, bottom, left, right.
 const REGIONS = {
@@ -12,9 +15,11 @@ export class DepthView {
     Object.assign(this, { stage, canvas, overlay, probe });
     this.near = 0.2;
     this.far = 5;
+    this.smooth = true;
     this.showBoxes = true;
     this.showRegions = false;
     this.pointer = null;
+    this.shownAt = 0;
     overlay.addEventListener("pointermove", (e) => {
       const r = overlay.getBoundingClientRect();
       this.pointer = [e.clientX - r.left, e.clientY - r.top];
@@ -24,10 +29,28 @@ export class DepthView {
     new ResizeObserver(() => this.draw()).observe(stage);
   }
 
-  show(frame) { this.frame = frame; this.draw(); }
+  show(frame) {
+    const now = performance.now();
+    this.fade(frame, 1 - Math.exp((this.shownAt - now) / FADE_MS));
+    this.shownAt = now;
+    this.frame = frame;
+    this.draw();
+  }
+
+  /** Confidence flips at many pixels in every frame. Only brightness fades; the depth is always the newest. */
+  fade({ depth, state }, step) {
+    const restart = this.brightness?.length !== depth.length;
+    if (restart) this.brightness = new Float32Array(depth.length);
+    const b = this.brightness;
+    for (let i = 0; i < b.length; i++) {
+      const target = state[i] === LOW_CONFIDENCE ? DIM : 1;
+      b[i] = restart ? target : b[i] + (target - b[i]) * step;
+    }
+  }
 
   clear() {
     this.frame = null;
+    this.brightness = null;
     this.canvas.width = this.canvas.height = 1;
     this.overlay.width = 1;
     this.probe.hidden = true;
@@ -36,7 +59,7 @@ export class DepthView {
   draw() {
     const f = this.frame;
     if (!f) return;
-    const { width, height, depth, state } = f;
+    const { width, height, depth, state, uncertain } = f, { brightness, smooth } = this;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -46,9 +69,10 @@ export class DepthView {
     this.image ??= context.createImageData(width, height);
     const pixels = this.image.data;
     for (let i = 0, p = 0; i < depth.length; i++, p += 4) {
-      if (state[i] === 0) {
-        const c = lutOffset(depth[i], this.near, this.far);
-        pixels[p] = LUT[c]; pixels[p + 1] = LUT[c + 1]; pixels[p + 2] = LUT[c + 2];
+      if (state[i] === 0 || (smooth && uncertain[i] > 0)) {
+        const c = lutOffset(state[i] === 0 ? depth[i] : uncertain[i], this.near, this.far);
+        const b = smooth ? brightness[i] : 1;
+        pixels[p] = LUT[c] * b; pixels[p + 1] = LUT[c + 1] * b; pixels[p + 2] = LUT[c + 2] * b;
       } else {
         const stripe = ((i % width) + ((i / width) | 0)) % 4 < 2;
         pixels[p] = stripe ? 30 : 75; pixels[p + 1] = stripe ? 38 : 89; pixels[p + 2] = stripe ? 44 : 99;
@@ -117,7 +141,8 @@ export class DepthView {
     const u = Math.floor((px - this.box.x) / this.box.scale), v = Math.floor((py - this.box.y) / this.box.scale);
     if (u < 0 || v < 0 || u >= f.width || v >= f.height) return;
     const i = v * f.width + u;
-    this.probe.textContent = f.state[i] === 0 ? `${f.depth[i].toFixed(3)} m` : STATES[f.state[i]];
+    this.probe.textContent = f.state[i] === 0 ? `${f.depth[i].toFixed(3)} m`
+      : f.uncertain[i] > 0 ? `about ${f.uncertain[i].toFixed(2)} m, low confidence` : STATES[f.state[i]];
     this.probe.hidden = false;
     this.probe.style.left = `${Math.min(px + 14, this.stage.clientWidth - this.probe.offsetWidth - 4)}px`;
     this.probe.style.top = `${Math.min(py + 14, this.stage.clientHeight - this.probe.offsetHeight - 4)}px`;

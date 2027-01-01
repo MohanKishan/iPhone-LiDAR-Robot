@@ -39,6 +39,7 @@ main { display: grid; gap: 10px; padding: 10px 16px; grid-template-columns: repe
 .cloud .stage { flex: 1; }
 .stage canvas { position: absolute; }
 #depth { image-rendering: pixelated; }
+#depth.soft { image-rendering: auto; }
 #depth-overlay { inset: 0; width: 100%; height: 100%; cursor: crosshair; }
 .notice { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(11 15 18 / .78); font-size: 17px; pointer-events: none; text-align: center; padding: 20px; }
 .probe { position: absolute; background: #0b0f12e6; border: 1px solid var(--line); padding: 3px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
@@ -49,6 +50,7 @@ main { display: grid; gap: 10px; padding: 10px 16px; grid-template-columns: repe
 .key { display: flex; align-items: center; gap: 6px; }
 .key i { width: 14px; height: 12px; }
 .hatch { background: repeating-linear-gradient(135deg, #1e262c 0 2px, #4b5963 2px 4px); }
+.dim { background: #8f4a49; }
 .free { background: #2b6f55; }
 .occupied { background: var(--critical); }
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 8px; }

@@ -9,11 +9,14 @@
 - Automated tests, several of which run over real WebSocket connections.
 - Dashboard checked in a browser: landscape, portrait and loss of depth.
 
-- Recording and replay, tested with synthetic frames only. No real LiDAR session has been recorded.
+- Recording and replay, tested with synthetic frames only.
 
-**Compiled on GitHub's Mac (Xcode 26.6), not run on a phone:** the iPhone app. Its encoder passes the byte comparison with Python.
+**First live run on a real iPhone (1 January 2027):** the app, installed with a free Apple account, streamed real LiDAR over the phone's hotspot. Distances have not been compared with a tape measure.
+- 18 to 20 frames per second at about 39 Mbit/s. Typical gap between frames 48 ms, 99th percentile 121 ms, largest 138 ms in 20 s; one gap of 0.6 s in a later 10 s recording.
+- About 11 % of frames were skipped by the phone because two were still unacknowledged.
+- ARKit fills every pixel, but 25 % had low confidence, and 17 % of pixels changed between trusted and untrusted in each frame while the phone moved. Blanking them made the picture flicker. The dashboard now shows them dimmed and fades the brightness; in a replay of the recording, pixels with a sharp colour change fell from 16.1 % to 1.0 % per update. Perception still ignores them.
 
-**Not started:** ROS 2 (postponed), real LiDAR measurements.
+**Not started:** ROS 2 (postponed), accuracy check of real distances.
 
 **Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:
 

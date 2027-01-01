@@ -24,6 +24,7 @@ class PixelState(IntEnum):
 class CleanDepth:
     depth: np.ndarray  # float32 metres, 0 where not valid
     state: np.ndarray  # uint8 PixelState
+    uncertain: np.ndarray  # raw depth of LOW_CONFIDENCE pixels, else 0. For display only.
 
     @property
     def valid(self) -> np.ndarray:
@@ -74,6 +75,7 @@ class DepthProcessor:
         state[~measured] = PixelState.NO_DATA
 
         valid = state == PixelState.VALID
+        uncertain = np.where(state == PixelState.LOW_CONFIDENCE, depth, 0)
         depth[~valid] = 0
         if cfg.noise_filter:
             noise = speckle_mask(depth, valid)
@@ -84,7 +86,7 @@ class DepthProcessor:
             depth = self._smooth_over_time(depth, cfg.temporal_alpha)
         else:
             self._previous = None
-        return CleanDepth(depth, state)
+        return CleanDepth(depth, state, uncertain)
 
     def _smooth_over_time(self, depth: np.ndarray, alpha: float) -> np.ndarray:
         previous = self._previous
