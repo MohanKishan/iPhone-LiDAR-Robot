@@ -6,11 +6,12 @@ import UIKit
 final class StreamController: ObservableObject {
     @AppStorage("serverAddress") var address = ""
     @AppStorage("sensorToken") var token = ""
-    @AppStorage("framesPerSecond") var framesPerSecond = 10.0
+    @AppStorage("framesPerSecond") var framesPerSecond = 30.0
 
     @Published private(set) var isStreaming = false
     @Published private(set) var connection: StreamClient.State = .idle
     @Published private(set) var problem = ""
+    @Published private(set) var notice = ""
     @Published private(set) var resolution = "–"
     @Published private(set) var sentPerSecond = 0.0
     @Published private(set) var megabitsPerSecond = 0.0
@@ -50,6 +51,7 @@ final class StreamController: ObservableObject {
         }
         guard !isStreaming else { return }
         problem = ""
+        notice = ""
         resolution = "–"
         stats = StreamClient.Stats()
         lastSample = nil
@@ -60,6 +62,23 @@ final class StreamController: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sample() }
         }
+    }
+
+    /// lidarstreamer://connect?address=192.168.1.20:8000, from the dashboard's QR code.
+    /// Any web page can open such a link, so it never starts the stream by itself.
+    func open(_ link: URL) {
+        let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems
+        guard link.host() == "connect",
+              let new = items?.first(where: { $0.name == "address" })?.value,
+              StreamClient.sensorURL(from: new) != nil
+        else {
+            problem = "This code does not contain a laptop address."
+            return
+        }
+        stop()
+        address = new
+        problem = ""
+        notice = "Address set to \(new). Tap Start streaming."
     }
 
     func stop() {

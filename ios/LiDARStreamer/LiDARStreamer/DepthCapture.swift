@@ -58,8 +58,8 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         guard let depth = frame.smoothedSceneDepth, frame.timestamp >= nextDue else { return }
         nextDue = max(nextDue + interval, frame.timestamp + interval / 2)
         frameID += 1  // dropped frames use up a number, so the server can count them
-        guard client.reserve(frameID: frameID) else { return }
-        client.send(encode(frame, depth), frameID: frameID)
+        guard let place = client.reserve(frameID: frameID) else { return }
+        client.send(encode(frame, depth, packed: place == .packed), frameID: frameID)
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -74,7 +74,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         onProblem?("")
     }
 
-    private func encode(_ frame: ARFrame, _ depth: ARDepthData) -> Data? {
+    private func encode(_ frame: ARFrame, _ depth: ARDepthData, packed: Bool) -> Data? {
         let depthMap = depth.depthMap
         guard CVPixelBufferGetPixelFormatType(depthMap) == kCVPixelFormatType_DepthFloat32 else {
             onProblem?("This iPhone delivers depth in a format that the app does not support.")
@@ -119,7 +119,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
             pose: (0..<4).flatMap { column in (0..<4).map { t[column][$0] } },
             sessionID: sessionID, smoothed: true
         )
-        return FrameEncoder.encode(header, depth: depthPlane, confidence: confidenceMap.flatMap(plane))
+        return FrameEncoder.encode(header, depth: depthPlane, confidence: confidenceMap.flatMap(plane), packed: packed)
     }
 
     private func plane(_ buffer: CVPixelBuffer) -> PixelPlane? {

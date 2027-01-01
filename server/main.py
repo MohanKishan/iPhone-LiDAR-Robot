@@ -13,16 +13,17 @@ from contextlib import asynccontextmanager
 from typing import Literal
 from urllib.parse import urlsplit
 
+import cv2
 import psutil
 import uvicorn
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from . import hub as hub_module
 from .config import ROOT, AppConfig, PerceptionConfig, load_config
 from .hub import FrameGate, Hub, SensorLink
-from .protocol import MAX_MESSAGE_SIZE, VERSION, ProtocolError, decode_frame
+from .protocol import MAX_MESSAGE_SIZE, VERSION, DepthFormat, ProtocolError, decode_frame
 from .view_protocol import encode_view
 
 log = logging.getLogger("lidar.server")
@@ -37,8 +38,12 @@ def same_origin(connection: Request | WebSocket) -> bool:
 
 
 def require_local(request: Request) -> None:
-    host = request.client.host if request.client else None
-    if host not in LOOPBACK or not same_origin(request):
+    """A browser on this computer may also have opened the page by its network address."""
+    own = LOOPBACK | {address for _, address in lan_addresses()}
+    client = request.client.host if request.client else None
+    # Checking the host name as well stops web pages that point their own name at this computer.
+    named = urlsplit(f"//{request.headers.get('host', '')}").hostname
+    if client not in own or named not in own | {"localhost"} or not same_origin(request):
         raise HTTPException(403, "this can only be changed on the server computer")
 
 
@@ -76,7 +81,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         link = SensorLink(websocket, address, FrameGate(config.max_frame_lag_s))
         errors = late = 0
         try:
-            await websocket.send_json({"type": "hello", "protocol": VERSION})
+            await websocket.send_json({"type": "hello", "protocol": VERSION, "depth_formats": [int(f) for f in DepthFormat]})
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
@@ -181,6 +186,25 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         mode = hub.active.mode if hub.active else None
         return {"mode": mode, "live": mode == "LIVE", **hub.detection().to_dict()}
 
+    def sensor_addresses() -> list[str]:
+        return [f"{address}:{config.port}" for _, address in lan_addresses()]
+
+    @app.get("/api/connect")
+    async def connect() -> dict:
+        return {"addresses": sensor_addresses(), "needs_token": bool(config.sensor_token)}
+
+    @app.get("/api/connect-qr")
+    async def connect_qr() -> Response:
+        """Opens the iPhone app with the address filled in."""
+        addresses = sensor_addresses()
+        if not addresses:
+            raise HTTPException(404, "this computer is not on a network")
+        code = cv2.QRCodeEncoder.create().encode(f"lidarstreamer://connect?address={addresses[0]}")
+        code = cv2.copyMakeBorder(code, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=255)
+        code = cv2.resize(code, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST)
+        png = cv2.imencode(".png", code)[1].tobytes()
+        return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
+
     @app.get("/api/config")
     async def get_config() -> dict:
         return app.state.hub.engine.config.model_dump()
@@ -224,15 +248,22 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
 
 def lan_addresses() -> list[tuple[str, str]]:
-    """(interface, IPv4) for interfaces that are up."""
+    """(interface, IPv4) for interfaces that are up. Wi-Fi first, virtual adapters last."""
+    def rank(item: tuple[str, str]) -> int:
+        name = item[0].lower()
+        if any(word in name for word in ("virtual", "vethernet", "vmware", "vpn", "tailscale")):
+            return 2
+        return 0 if any(word in name for word in ("wi-fi", "wlan", "wireless")) else 1
+
     stats = psutil.net_if_stats()
-    return [
+    found = [
         (name, entry.address)
         for name, entries in psutil.net_if_addrs().items()
         if name in stats and stats[name].isup
         for entry in entries
         if entry.family == socket.AF_INET and not entry.address.startswith(("127.", "169.254."))
     ]
+    return sorted(found, key=rank)
 
 
 def main() -> None:

@@ -8,6 +8,7 @@ struct LiDARStreamerApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView(controller: controller)
+                .onOpenURL { controller.open($0) }
                 .onChange(of: scenePhase) { _, phase in
                     // ARKit cannot run in the background.
                     switch phase {

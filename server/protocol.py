@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import struct
+import zlib
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -33,6 +34,7 @@ class Source(IntEnum):
 
 class DepthFormat(IntEnum):
     FLOAT32_METRES = 1
+    PACKED = 2  # depth and confidence, compressed together; see pack()
 
 
 class ConfidenceFormat(IntEnum):
@@ -45,6 +47,8 @@ class Tracking(IntEnum):
     LIMITED = 1
     NORMAL = 2
 
+
+PACKED_UNITS_PER_METRE = 2000  # half a millimetre, far below the sensor noise
 
 FLAG_SMOOTHED = 1
 FLAG_REPLAY = 2  # recorded earlier; never live, whatever the source
@@ -110,7 +114,40 @@ class DepthFrame:
         return self.depth.shape[0]
 
 
-def encode_frame(frame: DepthFrame) -> bytes:
+def pack(depth: np.ndarray, confidence: np.ndarray | None) -> bytes:
+    """Half-millimetre steps, each pixel as the difference from its left neighbour,
+    low bytes then high bytes then confidence, as one raw deflate stream."""
+    steps = np.nan_to_num(depth.astype(np.float32) * PACKED_UNITS_PER_METRE, nan=0, posinf=0, neginf=0)
+    steps = np.floor(np.clip(steps + 0.5, 0, 65535)).astype(np.uint16)
+    delta = steps.copy()
+    delta[:, 1:] -= steps[:, :-1]
+    zigzag = (delta << 1) ^ (0 - (delta >> 15)).astype(np.uint16)
+    raw = (zigzag & 255).astype(np.uint8).tobytes() + (zigzag >> 8).astype(np.uint8).tobytes()
+    if confidence is not None:
+        raw += confidence.astype(np.uint8).tobytes()
+    compressor = zlib.compressobj(5, zlib.DEFLATED, -15)
+    return compressor.compress(raw) + compressor.flush()
+
+
+def unpack(data: bytes, height: int, width: int, has_confidence: bool) -> tuple[np.ndarray, np.ndarray | None]:
+    pixels = width * height
+    expected = pixels * (3 if has_confidence else 2)
+    stream = zlib.decompressobj(-15)
+    try:
+        raw = stream.decompress(data, expected + 1)  # never inflates beyond the frame size
+    except zlib.error as exc:
+        raise ProtocolError(f"damaged depth data: {exc}") from None
+    if len(raw) != expected or not stream.eof or stream.unused_data:
+        raise ProtocolError("packed payload size does not match dimensions")
+    planes = np.frombuffer(raw, np.uint8)
+    zigzag = planes[:pixels].astype(np.uint16) | (planes[pixels:2 * pixels].astype(np.uint16) << 8)
+    delta = (zigzag >> 1) ^ (0 - (zigzag & 1)).astype(np.uint16)
+    steps = np.cumsum(delta.reshape(height, width), axis=1, dtype=np.uint16)
+    depth = steps.astype(np.float32) / np.float32(PACKED_UNITS_PER_METRE)
+    return depth, planes[2 * pixels:].reshape(height, width) if has_confidence else None
+
+
+def encode_frame(frame: DepthFrame, packed: bool = False) -> bytes:
     height, width = frame.depth.shape
     depth = np.ascontiguousarray(frame.depth, dtype="<f4").tobytes()
     conf = b""
@@ -120,10 +157,13 @@ def encode_frame(frame: DepthFrame) -> bytes:
             raise ValueError("confidence and depth shapes differ")
         conf = np.ascontiguousarray(frame.confidence, dtype=np.uint8).tobytes()
         conf_format = ConfidenceFormat.UINT8_ARKIT
+    depth_format = DepthFormat.FLOAT32_METRES
+    if packed:
+        depth_format, depth, conf = DepthFormat.PACKED, pack(frame.depth, frame.confidence), b""
     k = frame.intrinsics
     header = HEADER.pack(
         MAGIC, VERSION, HEADER_SIZE,
-        frame.source, DepthFormat.FLOAT32_METRES, conf_format, frame.flags,
+        frame.source, depth_format, conf_format, frame.flags,
         width, height, frame.frame_id, frame.timestamp, frame.sent_unix,
         k.fx, k.fy, k.cx, k.cy, k.width, k.height,
         frame.tracking, 0, 0,
@@ -168,9 +208,10 @@ def decode_frame(data: bytes) -> DepthFrame:
     pixels = width * height
     if pixels > MAX_PIXELS:
         raise ProtocolError(f"frame too large: {width}x{height}")
-    if depth_bytes != pixels * 4:
+    packed = depth_format == DepthFormat.PACKED
+    if depth_bytes > pixels * 4 or (depth_bytes != pixels * 4 and not packed):
         raise ProtocolError("depth payload size does not match dimensions")
-    if conf_bytes != (pixels if conf_format else 0):
+    if conf_bytes != (pixels if conf_format and not packed else 0):
         raise ProtocolError("confidence payload size does not match dimensions")
     if len(data) != HEADER_SIZE + depth_bytes + conf_bytes:
         raise ProtocolError("message length does not match header")
@@ -192,13 +233,16 @@ def decode_frame(data: bytes) -> DepthFrame:
     ):
         raise ProtocolError("pose is not a rigid transform")
 
-    depth = np.frombuffer(data, "<f4", pixels, HEADER_SIZE).reshape(height, width)
-    confidence = None
-    if conf_format:
-        confidence = np.frombuffer(data, np.uint8, pixels, HEADER_SIZE + depth_bytes)
-        confidence = confidence.reshape(height, width)
-        if confidence.max() > 2:
-            raise ProtocolError("confidence value above 2")
+    if packed:
+        depth, confidence = unpack(data[HEADER_SIZE:], height, width, bool(conf_format))
+    else:
+        depth = np.frombuffer(data, "<f4", pixels, HEADER_SIZE).reshape(height, width)
+        confidence = None
+        if conf_format:
+            confidence = np.frombuffer(data, np.uint8, pixels, HEADER_SIZE + depth_bytes)
+            confidence = confidence.reshape(height, width)
+    if confidence is not None and confidence.max() > 2:
+        raise ProtocolError("confidence value above 2")
     return DepthFrame(
         frame_id, timestamp, source, depth, confidence,
         Intrinsics(fx, fy, cx, cy, ref_w, ref_h),

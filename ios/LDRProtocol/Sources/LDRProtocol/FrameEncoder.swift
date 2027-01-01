@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 
 /// Values of the 144-byte LDR1 header. See docs/PROTOCOL.md.
@@ -55,7 +56,10 @@ public enum FrameEncoder {
 
     /// One complete LDR1 message, or nil if the header values cannot be encoded.
     /// Depth is Float32 metres; confidence is UInt8 with values 0 to 2.
-    public static func encode(_ h: FrameHeader, depth: PixelPlane, confidence: PixelPlane?) -> Data? {
+    /// `packed` sends half-millimetre steps, compressed, if that is smaller.
+    public static func encode(
+        _ h: FrameHeader, depth: PixelPlane, confidence: PixelPlane?, packed: Bool = false
+    ) -> Data? {
         guard
             h.pose.count == 16,
             let width = UInt16(exactly: h.width), let height = UInt16(exactly: h.height),
@@ -65,12 +69,13 @@ public enum FrameEncoder {
         else { return nil }
 
         let pixels = h.width * h.height
-        var data = Data(capacity: headerSize + pixels * 5)
+        let payload = packed ? pack(depth, confidence, width: h.width, height: h.height) : nil
+        var data = Data(capacity: headerSize + (payload?.count ?? pixels * 5))
         data.append(contentsOf: Array("LDR1".utf8))
         data.appendLE(UInt16(1))
         data.appendLE(UInt16(headerSize))
         data.append(1)  // source: iPhone LiDAR
-        data.append(1)  // depth format: Float32 metres
+        data.append(payload == nil ? 1 : 2)  // depth format: Float32 metres, or packed
         data.append(confidence == nil ? 0 : 1)
         data.append(h.smoothed ? 1 : 0)
         data.appendLE(width)
@@ -87,16 +92,52 @@ public enum FrameEncoder {
         data.append(0)
         data.appendLE(UInt16(0))
         for value in h.pose { data.appendLE(value.bitPattern) }
-        data.appendLE(UInt32(pixels * 4))
-        data.appendLE(UInt32(confidence == nil ? 0 : pixels))
+        data.appendLE(UInt32(payload?.count ?? pixels * 4))
+        data.appendLE(UInt32(confidence == nil || payload != nil ? 0 : pixels))
         data.appendLE(h.sessionID)
         data.appendLE(UInt32(0))
         assert(data.count == headerSize)
 
+        if let payload {
+            data.append(payload)
+            return data
+        }
         // Every Apple platform with ARKit is little-endian, as is the protocol.
         data.appendRows(depth, rowBytes: h.width * 4, rows: h.height)
         if let confidence { data.appendRows(confidence, rowBytes: h.width, rows: h.height) }
         return data
+    }
+
+    /// Each pixel as the difference from its left neighbour, low bytes, then high
+    /// bytes, then confidence, as one raw deflate stream. See docs/PROTOCOL.md.
+    private static func pack(_ depth: PixelPlane, _ confidence: PixelPlane?, width: Int, height: Int) -> Data? {
+        let pixels = width * height
+        let rawSize = pixels * (confidence == nil ? 2 : 3)
+        var raw = [UInt8](repeating: 0, count: rawSize)
+        raw.withUnsafeMutableBufferPointer { out in
+            for row in 0..<height {
+                let source = (depth.base + row * depth.bytesPerRow).assumingMemoryBound(to: Float32.self)
+                var previous: UInt16 = 0
+                for column in 0..<width {
+                    let scaled = source[column] * 2000 + 0.5
+                    let step: UInt16 = scaled.isFinite && scaled >= 1 ? UInt16(min(scaled, 65535)) : 0
+                    let delta = step &- previous
+                    let zigzag = (delta << 1) ^ (0 &- (delta >> 15))
+                    previous = step
+                    let i = row * width + column
+                    out[i] = UInt8(truncatingIfNeeded: zigzag)
+                    out[pixels + i] = UInt8(truncatingIfNeeded: zigzag >> 8)
+                }
+                if let confidence {
+                    let values = (confidence.base + row * confidence.bytesPerRow).assumingMemoryBound(to: UInt8.self)
+                    for column in 0..<width { out[2 * pixels + row * width + column] = values[column] }
+                }
+            }
+        }
+        var compressed = [UInt8](repeating: 0, count: rawSize)
+        // COMPRESSION_ZLIB is raw deflate, without the zlib header. 0 means: no gain.
+        let size = compression_encode_buffer(&compressed, rawSize, raw, rawSize, nil, COMPRESSION_ZLIB)
+        return size > 0 ? Data(compressed[0..<size]) : nil
     }
 }
 

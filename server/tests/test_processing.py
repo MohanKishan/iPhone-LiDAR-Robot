@@ -179,3 +179,29 @@ def test_uncertain_depth_is_kept_apart_from_measurements():
     assert (arrays["uncertain"][low] == 2).all() and not arrays["uncertain"][~low].any()
     assert not arrays["depth"][low].any()
     assert header["total_points"] == (arrays["state"] == PixelState.VALID).sum()
+
+
+def test_world_points_do_not_depend_on_where_the_camera_looks():
+    """The room map adds frames together, so one wall must stay in one place."""
+    from server.engine import PerceptionEngine
+    from simulator.scene import Simulator
+
+    clouds = []
+    for roll in (0, 90):
+        sim = Simulator("room", noise=False, roll_deg=roll)
+        for t in (0.0, 2.0):
+            depth, confidence, pose = sim.render(t)
+            from .helpers import make_frame
+            result = PerceptionEngine().process(make_frame(depth=depth, confidence=confidence, pose=pose))
+            m = result.view.world_from_level
+            direct = result.view.world_from_optical
+            np.testing.assert_allclose(m[:3, :3] @ m[:3, :3].T, np.eye(3), atol=1e-6)
+            np.testing.assert_allclose(m[:3, :3] @ [0, 0, 1], [0, 1, 0], atol=1e-6)  # level up is world up
+            points = result.points_level[result.clean.valid] @ m[:3, :3].T + m[:3, 3]
+            v, u = np.nonzero(result.clean.valid)
+            k, z = result.view.intrinsics, result.clean.depth[v, u]
+            optical = np.stack([(u - k.cx) * z / k.fx, (v - k.cy) * z / k.fy, z], axis=1)
+            np.testing.assert_allclose(points, optical @ direct[:3, :3].T + direct[:3, 3], atol=1e-4)
+            clouds.append(points)
+    floors = [np.percentile(c[:, 1], 2) for c in clouds]
+    np.testing.assert_allclose(floors, floors[0], atol=0.03)

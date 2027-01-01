@@ -65,6 +65,13 @@ class View:
     world_from_optical: np.ndarray  # 4x4, in the ARKit world
     gravity_known: bool
 
+    @property
+    def world_from_level(self) -> np.ndarray:
+        """4x4. Turns points of the level frame into ARKit world points (y up)."""
+        out = self.world_from_optical.copy()
+        out[:3, :3] = self.world_from_optical[:3, :3] @ self.level_from_optical.T
+        return out
+
 
 def make_view(frame: DepthFrame, turns: int) -> View:
     k = rotate_intrinsics(frame.intrinsics.scaled_to(frame.width, frame.height), turns)

@@ -45,6 +45,7 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> byt
     header = {
         "sequence": sequence,
         "frame_id": frame.frame_id,
+        "session_id": frame.session_id,
         "source": frame.source.name,
         "simulated": frame.source == Source.SIMULATOR,
         "replay": frame.replay,
@@ -58,6 +59,7 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> byt
         "gravity_known": view.gravity_known,
         "intrinsics": _round({"fx": k.fx, "fy": k.fy, "cx": k.cx, "cy": k.cy}),
         "camera_forward": view.level_from_optical[:, 2].tolist(),
+        "world_from_level": view.world_from_level.tolist(),
         "world_from_optical": view.world_from_optical.tolist(),
         "total_points": int(len(points)),
         "distances": _round(result.distances),

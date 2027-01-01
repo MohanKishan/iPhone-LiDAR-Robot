@@ -19,13 +19,16 @@ struct ContentView: View {
                     if !controller.problem.isEmpty {
                         Text(controller.problem).foregroundStyle(.red)
                     }
+                    if !controller.notice.isEmpty {
+                        Text(controller.notice)
+                    }
                     if controller.isHot {
                         Text("The iPhone is hot and may slow down. Lower the frame rate.")
                             .foregroundStyle(.orange)
                     }
                 }
 
-                Section("Connection") {
+                Section {
                     TextField("192.168.1.20:8000", text: $controller.address)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
@@ -37,6 +40,10 @@ struct ContentView: View {
                         Slider(value: $controller.framesPerSecond, in: 1...30, step: 1)
                             .accessibilityLabel("Frames per second")
                     }
+                } header: {
+                    Text("Connection")
+                } footer: {
+                    Text("To fill in the address, press Connect iPhone in the laptop's dashboard and scan the code with the Camera app.")
                 }
                 .disabled(controller.isStreaming)
 

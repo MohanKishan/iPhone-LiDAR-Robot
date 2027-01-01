@@ -2,7 +2,7 @@ import Foundation
 
 /// WebSocket link to the laptop. All state is confined to `queue`.
 ///
-/// At most `maxInFlight` frames may be unacknowledged. When the network is slow,
+/// Only a few frames may be unacknowledged. When the network is slow,
 /// new frames are dropped before they are encoded, so latency cannot build up.
 final class StreamClient: @unchecked Sendable {
     enum State: Equatable {
@@ -25,7 +25,6 @@ final class StreamClient: @unchecked Sendable {
 
     var onState: ((State) -> Void)?
 
-    private static let maxInFlight = 2
     private static let replyTimeout: TimeInterval = 3
     private static let replacedCode = 4001
     private static let unauthorisedCode = 4002
@@ -35,6 +34,7 @@ final class StreamClient: @unchecked Sendable {
     private var request: URLRequest?
     private var task: URLSessionWebSocketTask?
     private var state: State = .idle
+    private var packed = false  // whether this server understands packed frames
     private var inFlight: [UInt64: TimeInterval] = [:]
     private var connectStarted: TimeInterval = 0
     private var backoff: TimeInterval = 0.5
@@ -87,16 +87,18 @@ final class StreamClient: @unchecked Sendable {
         }
     }
 
-    /// Reserves a place for a frame. False means: drop this frame.
-    func reserve(frameID: UInt64) -> Bool {
+    enum Reservation { case full, packed }
+
+    /// Reserves a place for a frame and says how to encode it. Nil means: drop this frame.
+    func reserve(frameID: UInt64) -> Reservation? {
         queue.sync {
-            guard state == .connected else { return false }
-            guard inFlight.count < Self.maxInFlight else {
+            guard state == .connected else { return nil }
+            guard inFlight.count < (packed ? 4 : 2) else {
                 stats.dropped += 1
-                return false
+                return nil
             }
             inFlight[frameID] = Self.now
-            return true
+            return packed ? .packed : .full
         }
     }
 
@@ -160,6 +162,7 @@ final class StreamClient: @unchecked Sendable {
     private struct Reply: Decodable {
         let type: String
         let `protocol`: Int?
+        let depth_formats: [Int]?
         let frame_id: UInt64?
         let result: String?
     }
@@ -173,6 +176,7 @@ final class StreamClient: @unchecked Sendable {
                 return
             }
             backoff = 0.5
+            packed = reply.depth_formats?.contains(2) ?? false
             set(.connected)
         case "ack":
             guard let id = reply.frame_id, let sentAt = inFlight.removeValue(forKey: id) else { return }

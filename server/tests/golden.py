@@ -1,12 +1,16 @@
 """The reference frame. ios/LDRProtocol builds the same one and compares bytes.
 
+Check a packed frame written by the Swift test: python -m server.tests.golden FILE
 Regenerate docs/golden_frame.bin with: python -m server.tests.golden
 """
+
+import sys
+from pathlib import Path
 
 import numpy as np
 
 from server.config import ROOT
-from server.protocol import DepthFrame, Intrinsics, Source, Tracking, encode_frame
+from server.protocol import DepthFrame, Intrinsics, Source, Tracking, decode_frame, encode_frame
 
 GOLDEN_PATH = ROOT / "docs" / "golden_frame.bin"
 
@@ -23,6 +27,16 @@ def golden_frame() -> DepthFrame:
     )
 
 
+def check_packed(data: bytes) -> None:
+    """Every depth step in the golden frame is a multiple of the packed step, so nothing may change."""
+    assert data[9] == 2, "the frame is not packed"
+    assert encode_frame(decode_frame(data)) == encode_frame(golden_frame())
+
+
 if __name__ == "__main__":
-    GOLDEN_PATH.write_bytes(encode_frame(golden_frame()))
-    print("wrote", GOLDEN_PATH)
+    if len(sys.argv) > 1:
+        check_packed(Path(sys.argv[1]).read_bytes())
+        print("packed frame matches")
+    else:
+        GOLDEN_PATH.write_bytes(encode_frame(golden_frame()))
+        print("wrote", GOLDEN_PATH)

@@ -272,3 +272,48 @@ def test_replaced_simulator_does_not_fight_back():
         assert (await asyncio.wait_for(first, 3))["connections"] == 1
     with running_server() as (port, _):
         asyncio.run(scenario(port))
+
+
+# Connecting the phone
+
+def test_qr_code_opens_the_app_with_this_address(monkeypatch):
+    import cv2
+
+    from server import main
+
+    monkeypatch.setattr(main, "lan_addresses", lambda: [("Wi-Fi", "192.168.7.8"), ("Ethernet", "10.0.0.2")])
+    with running_server(sensor_token="secret") as (port, _):
+        assert get(port, "connect") == {
+            "addresses": [f"192.168.7.8:{port}", f"10.0.0.2:{port}"], "needs_token": True,
+        }
+        png = httpx.get(f"http://127.0.0.1:{port}/api/connect-qr").content
+        text = cv2.QRCodeDetector().detectAndDecode(cv2.imdecode(np.frombuffer(png, np.uint8), 0))[0]
+        assert text == f"lidarstreamer://connect?address=192.168.7.8:{port}"
+
+
+def test_settings_reject_other_computers_and_rebound_names(monkeypatch):
+    from server import main
+
+    with running_server() as (port, _):
+        address = f"http://127.0.0.1:{port}/api/config"
+        assert httpx.post(address, json={}).status_code == 200
+        evil = {"Host": f"evil.example:{port}", "Origin": f"http://evil.example:{port}"}
+        assert httpx.post(address, json={}, headers=evil).status_code == 403
+        # A page opened by this computer's network address counts as local.
+        monkeypatch.setattr(main, "LOOPBACK", set())
+        monkeypatch.setattr(main, "lan_addresses", lambda: [("Wi-Fi", "127.0.0.1")])
+        assert httpx.post(address, json={}).status_code == 200
+        monkeypatch.setattr(main, "lan_addresses", lambda: [("Wi-Fi", "192.168.7.8")])
+        assert httpx.post(address, json={}).status_code == 403
+
+
+def test_packed_frames_over_the_wire():
+    async def scenario(port):
+        async with connect(url(port, "view"), max_size=None) as viewer, connect(url(port), compression=None) as ws:
+            assert json.loads(await ws.recv())["depth_formats"] == [1, 2]
+            await ws.send(encode_frame(make_frame(session_id=9), packed=True))
+            assert json.loads(await ws.recv())["result"] == "ok"
+            header, arrays = await next_view(viewer)
+            assert header["session_id"] == 9 and (arrays["depth"] == 2).all()
+    with running_server() as (port, _):
+        asyncio.run(scenario(port))

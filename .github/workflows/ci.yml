@@ -20,7 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install numpy pydantic
       - run: swift test --package-path ios/LDRProtocol
+        env:
+          PACKED_FRAME: ${{ runner.temp }}/packed.bin
+      - run: python -m server.tests.golden "$RUNNER_TEMP/packed.bin"
       - run: >
           xcodebuild build -project ios/LiDARStreamer/LiDARStreamer.xcodeproj
           -scheme LiDARStreamer -configuration Release

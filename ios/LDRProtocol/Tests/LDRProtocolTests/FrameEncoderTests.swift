@@ -13,7 +13,7 @@ final class FrameEncoderTests: XCTestCase {
         )
     }
 
-    private func encode(padding: Int) -> Data? {
+    private func encode(padding: Int, packed: Bool = false) -> Data? {
         // Padding holds rubbish that must not reach the message.
         var depth: [Float] = []
         var confidence: [UInt8] = []
@@ -30,7 +30,8 @@ final class FrameEncoderTests: XCTestCase {
                 FrameEncoder.encode(
                     header(),
                     depth: PixelPlane(base: d.baseAddress!, bytesPerRow: (8 + padding) * 4),
-                    confidence: PixelPlane(base: c.baseAddress!, bytesPerRow: 8 + padding)
+                    confidence: PixelPlane(base: c.baseAddress!, bytesPerRow: 8 + padding),
+                    packed: packed
                 )
             }
         }
@@ -43,6 +44,17 @@ final class FrameEncoderTests: XCTestCase {
         let golden = try Data(contentsOf: root.appendingPathComponent("docs/golden_frame.bin"))
         XCTAssertEqual(encode(padding: 0), golden)
         XCTAssertEqual(encode(padding: 5), golden)
+    }
+
+    /// Compressors may choose different bytes, so Python decodes this file in CI.
+    func testPackedFrame() throws {
+        let data = try XCTUnwrap(encode(padding: 5, packed: true))
+        XCTAssertEqual(data[9], 2)
+        XCTAssertLessThan(data.count, 144 + 64 * 3)
+        XCTAssertEqual(encode(padding: 0, packed: true), data)
+        if let path = ProcessInfo.processInfo.environment["PACKED_FRAME"] {
+            try data.write(to: URL(fileURLWithPath: path))
+        }
     }
 
     func testRejectsImpossibleHeaders() {

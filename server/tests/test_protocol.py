@@ -1,4 +1,5 @@
 import struct
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +9,7 @@ from server.protocol import (
     HEADER_SIZE, Intrinsics, ProtocolError, Source, Tracking, decode_frame, encode_frame,
 )
 
-from .golden import GOLDEN_PATH, golden_frame
+from .golden import GOLDEN_PATH, check_packed, golden_frame
 from .helpers import K, make_frame
 
 
@@ -85,3 +86,45 @@ def test_intrinsic_scaling_keeps_pixel_centres():
     back = k.scaled_to(1920, 1440)
     assert (back.fx, back.cx, back.cy) == (pytest.approx(K.fx), pytest.approx(K.cx), pytest.approx(K.cy))
     assert Intrinsics(8, 8, 3.5, 3.5, 8, 8).scaled_to(4, 4) == Intrinsics(4, 4, 1.5, 1.5, 4, 4)
+
+
+# Packed frames
+
+def test_packed_frame_keeps_depth_within_a_quarter_millimetre():
+    rng = np.random.default_rng(2)
+    depth = rng.uniform(0.1, 5, (192, 256)).astype(np.float32)
+    depth[0, :6] = np.nan, 0, -1, np.inf, 32.0, 100.0
+    confidence = rng.integers(0, 3, depth.shape).astype(np.uint8)
+    for given in (confidence, None):
+        out = decode_frame(encode_frame(make_frame(depth, confidence=given), packed=True))
+        np.testing.assert_allclose(out.depth[1:], depth[1:], atol=0.000251)
+        assert out.depth[0, :6].tolist() == pytest.approx([0, 0, 0, 0, 32.0, 32.7675])  # unusable values become "no reading"
+        if given is None:
+            assert out.confidence is None
+        else:
+            np.testing.assert_array_equal(out.confidence, confidence)
+
+
+def test_packed_golden_frame_is_exact():
+    check_packed(encode_frame(golden_frame(), packed=True))
+
+
+def with_payload(payload: bytes) -> bytes:
+    data = bytearray(encode_frame(make_frame(), packed=True)[:HEADER_SIZE]) + payload
+    struct.pack_into("<I", data, 128, len(payload))
+    return bytes(data)
+
+
+def deflate(raw: bytes) -> bytes:
+    c = zlib.compressobj(9, zlib.DEFLATED, -15)
+    return c.compress(raw) + c.flush()
+
+
+@pytest.mark.parametrize("payload", [
+    b"", b"rubbish", deflate(b"\0" * 100), deflate(b"\0" * 100_000_000),  # the last is a zip bomb
+    deflate(b"\0" * (256 * 192 * 3)) + b"x", deflate(b"\0" * (256 * 192 * 3))[:-3],
+    deflate(b"\0" * (256 * 192 * 2) + b"\3" * (256 * 192)),
+])
+def test_bad_packed_payloads(payload):
+    with pytest.raises(ProtocolError):
+        decode_frame(with_payload(payload))
