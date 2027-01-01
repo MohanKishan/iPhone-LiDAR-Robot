@@ -1,4 +1,6 @@
 import ARKit
+import CoreImage
+import ImageIO
 import LDRProtocol
 
 /// Runs ARKit and turns LiDAR depth into LDR1 messages. The depth map, the
@@ -26,10 +28,12 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
     // Used only on `queue`.
     private var interval: TimeInterval = 0.1
     private var steady = false
+    private var sendsCamera = false
     private var nextDue: TimeInterval = 0
     private var frameID: UInt64 = 0
     private var sessionID: UInt32 = 0
     private var resolution = ""
+    private let images = CIContext(options: [.cacheIntermediates: false])
 
     init(client: StreamClient) {
         self.client = client
@@ -40,10 +44,11 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
 
     /// ARKit averages `smoothedSceneDepth` over several frames. That flickers less, but it
     /// loses detail and lags behind a moving phone, which blurs the room map.
-    func start(framesPerSecond: Double, steady: Bool) {
+    func start(framesPerSecond: Double, steady: Bool, camera: Bool) {
         queue.async { [self] in
             interval = 1 / framesPerSecond
             self.steady = steady
+            sendsCamera = camera
             nextDue = 0
             frameID = 0
             resolution = ""
@@ -64,7 +69,8 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         nextDue = max(nextDue + interval, frame.timestamp + interval / 2)
         frameID += 1  // dropped frames use up a number, so the server can count them
         guard let place = client.reserve(frameID: frameID) else { return }
-        client.send(encode(frame, depth, packed: place == .packed), frameID: frameID)
+        let picture = sendsCamera && place.camera ? jpeg(frame.capturedImage) : nil
+        client.send(encode(frame, depth, packed: place.packed, camera: picture ?? Data()), frameID: frameID)
     }
 
     func session(_ session: ARSession, didFailWithError error: Error) {
@@ -79,7 +85,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         onProblem?("")
     }
 
-    private func encode(_ frame: ARFrame, _ depth: ARDepthData, packed: Bool) -> Data? {
+    private func encode(_ frame: ARFrame, _ depth: ARDepthData, packed: Bool, camera picture: Data) -> Data? {
         let depthMap = depth.depthMap
         guard CVPixelBufferGetPixelFormatType(depthMap) == kCVPixelFormatType_DepthFloat32 else {
             onProblem?("This iPhone delivers depth in a format that the app does not support.")
@@ -124,7 +130,18 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
             pose: (0..<4).flatMap { column in (0..<4).map { t[column][$0] } },
             sessionID: sessionID, smoothed: steady
         )
-        return FrameEncoder.encode(header, depth: depthPlane, confidence: confidenceMap.flatMap(plane), packed: packed)
+        return FrameEncoder.encode(
+            header, depth: depthPlane, confidence: confidenceMap.flatMap(plane), packed: packed, camera: picture
+        )
+    }
+
+    /// 640 pixels wide, in sensor orientation like the depth map.
+    private func jpeg(_ buffer: CVPixelBuffer) -> Data? {
+        let scale = 640 / CGFloat(CVPixelBufferGetWidth(buffer))
+        let image = CIImage(cvPixelBuffer: buffer).transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+        let quality = CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String)
+        return images.jpegRepresentation(of: image, colorSpace: space, options: [quality: 0.6])
     }
 
     private func plane(_ buffer: CVPixelBuffer) -> PixelPlane? {

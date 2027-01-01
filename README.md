@@ -138,9 +138,17 @@ Press **Record** in the dashboard while the iPhone streams, and **Stop recording
 
 A replay gives the same depth map, point cloud, distances and obstacles, but it is never treated as live: `/api/perception` reports UNKNOWN with `motion_allowed: false`. Recordings show the inside of real rooms, so Git ignores them.
 
+## Camera and sharpened depth
+
+With app 0.4 or later, a small normal camera view sits on the depth picture. Untick **Camera** to hide it, or turn off **Send camera picture** in the app to stop sending it.
+
+The LiDAR gives 256 × 192 depth pixels per frame; Apple offers no more. **Sharpen** uses the camera picture to draw edges between those pixels, in the depth picture and in the live point cloud. The extra pixels are estimates for viewing. Distances, obstacle detection, the room map and recordings use only measured depth. Untick **Sharpen** to see exactly what was measured.
+
 ## Room map
 
 Choose **Room map** above the point cloud and move the phone slowly, 0.3 to 2 m from the surfaces. Pass over each part more than once: the detail builds up. The map uses every trusted depth pixel, in cells of 5 mm. For big rooms, choose a larger cell under **Detail**; this starts a new map.
+
+For a close object, choose **Close-up, 2 mm**, hold the phone 0.25 to 0.5 m away and move slowly around it. Nearer than 0.2 m, few readings are reliable.
 
 Each frame is first aligned with the map, because ARKit's position is slightly off while the phone moves. Frames taken while it turns fast are left out, and the page then shows "move slower". Points that the sensor later looks straight through are removed, so people who walk past disappear once the surface behind them is measured.
 
@@ -171,4 +179,4 @@ The dashboard changes detection settings until the server restarts. To keep them
 
 ## Privacy
 
-Anyone on the same network can open the dashboard and see the depth data. Only this computer can change settings. Set `sensor_token` in `config/local.json` to control which devices may send data. Traffic is not encrypted, so use a network you trust.
+Anyone on the same network can open the dashboard and see the depth data. The camera picture is shown only in a browser on this computer, and is never recorded. Only this computer can change settings. Set `sensor_token` in `config/local.json` to control which devices may send data. Traffic is not encrypted, so use a network you trust.

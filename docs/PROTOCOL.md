@@ -1,6 +1,6 @@
 # LDR1 sensor protocol
 
-One WebSocket **binary** message is one complete frame: a 144-byte header, the depth map, then the confidence map. All numbers are little-endian. There is no padding between fields beyond what is listed.
+One WebSocket **binary** message is one complete frame: a 144-byte header, the depth map, the confidence map, then an optional camera picture. All numbers are little-endian. There is no padding between fields beyond what is listed.
 
 Endpoint: `ws://<laptop>:8000/ws/sensor`. If the server has a `sensor_token`, send it in the `X-Sensor-Token` header.
 
@@ -27,8 +27,8 @@ Endpoint: `ws://<laptop>:8000/ws/sensor`. If the server has a `sensor_token`, se
 | 128 | u32 | Depth payload bytes = width × height × 4. Packed: size of the whole compressed payload |
 | 132 | u32 | Confidence payload bytes = width × height, or 0. Packed: always 0 |
 | 136 | u32 | Session ID, chosen when streaming starts |
-| 140 | u32 | Reserved, 0 |
-| 144 | | Depth rows from the top, then confidence rows |
+| 140 | u32 | Camera picture bytes, or 0 |
+| 144 | | Depth rows from the top, then confidence rows, then the camera picture |
 
 A 256 × 192 frame is 245,904 bytes, which is 19.7 Mbit/s at 10 FPS.
 
@@ -40,13 +40,15 @@ A 256 × 192 frame is 245,904 bytes, which is 19.7 Mbit/s at 10 FPS.
 
 Rounding changes depth by at most 0.25 mm. Real iPhone frames shrink from 246 KB to about 34 KB. A sensor may use this format only if the server lists it in `hello`.
 
+**Camera picture.** An optional JPEG of up to 1 MB, taken at the same moment and covering the same view as the depth map, in the same orientation. The app sends 640 × 480. It is for display only: perception never reads it. A sensor may send it only if `hello` contains `"camera": true`, because older servers reject it.
+
 **Depth** is the distance along the camera's viewing axis, not along the ray. NaN, infinity, zero and negative values all mean "no reading".
 
 **Images are sent in the sensor's own landscape orientation.** The sender does not rotate or scale anything. The server scales the intrinsics and turns the image upright, so that this logic exists once and is tested on Windows.
 
 ## Conversation
 
-1. The server sends `{"type":"hello","protocol":1,"depth_formats":[1,2]}`.
+1. The server sends `{"type":"hello","protocol":1,"depth_formats":[1,2],"camera":true}`.
 2. The sensor sends frames. The server answers each with `{"type":"ack","frame_id":N,"result":"ok"|"out_of_order"|"late"}`, or with `{"type":"error","message":"..."}` for a malformed message.
 3. The sensor keeps only a few unacknowledged frames (the app: two, or four if packed) and drops new ones while it waits. Dropped frames still use up a frame ID.
 
@@ -62,7 +64,7 @@ Frame ID and sensor time must increase within a connection. Both may restart on 
 
 ## Recordings
 
-An `.ldrec` file is `LDRREC1\n` and an f64 Unix start time, then for each frame: f64 seconds since the first frame, u32 length, and the LDR1 message as received. A replay sets flag bit 1 and replaces the frame ID, sensor time and session ID. Every other byte stays the same, including the source, so a recorded simulation is still marked as simulated.
+An `.ldrec` file is `LDRREC1\n` and an f64 Unix start time, then for each frame: f64 seconds since the first frame, u32 length, and the LDR1 message as received. A replay sets flag bit 1 and replaces the frame ID, sensor time and session ID. Camera pictures are removed before recording. Every other byte stays the same, including the source, so a recorded simulation is still marked as simulated.
 
 ## Adding a sensor
 
@@ -74,4 +76,4 @@ Compressors may produce different bytes for the same packed frame, so CI decodes
 
 ## LDV1, server to viewers
 
-`ws://<laptop>:8000/ws/view` sends JSON status text four times a second, and a binary message per processed frame: `LDV1`, u32 JSON length, JSON, then arrays. The JSON's `sections` gives each array's type, shape and offset, counted from the end of the JSON. Arrays: `depth` (Float32, 0 where invalid), `state` (why a pixel was rejected), `uncertain` (Float32 depth of low-confidence pixels, 0 elsewhere; for display only, perception never uses it), `points` (level frame) and `classes`. A viewer may send `{"max_points": 20000}`.
+`ws://<laptop>:8000/ws/view` sends JSON status text four times a second, and a binary message per processed frame: `LDV1`, u32 JSON length, JSON, then arrays. The JSON's `sections` gives each array's type, shape and offset, counted from the end of the JSON. Arrays: `depth` (Float32, 0 where invalid), `state` (why a pixel was rejected), `uncertain` (Float32 depth of low-confidence pixels, 0 elsewhere; for display only, perception never uses it), `points` (level frame), `classes` and `camera` (the JPEG, not rotated; only for browsers on the server computer). A viewer may send `{"max_points": 20000}`.

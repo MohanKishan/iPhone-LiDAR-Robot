@@ -1,4 +1,5 @@
 import { LUT, lutOffset } from "./colormap.js";
+import { DetailPainter } from "./detail.js";
 
 const LOW_CONFIDENCE = 2;
 const DIM = 0.45; // brightness of low-confidence depth
@@ -16,6 +17,8 @@ export class DepthView {
     this.near = 0.2;
     this.far = 5;
     this.showUncertain = true;
+    this.detail = true; // sharpen with the camera picture, if there is one
+    try { this.painter = new DetailPainter(); } catch (error) { console.warn("no sharpened depth:", error.message); }
     this.showBoxes = true;
     this.showRegions = false;
     this.pointer = null;
@@ -59,7 +62,41 @@ export class DepthView {
   draw() {
     const f = this.frame;
     if (!f) return;
-    const { width, height, depth, state, uncertain } = f, { brightness, showUncertain } = this;
+    const { width, height } = f;
+    const w = this.stage.clientWidth, h = this.stage.clientHeight;
+    const scale = Math.min(w / width, h / height);
+    this.box = { x: (w - width * scale) / 2, y: (h - height * scale) / 2, scale };
+    if (this.detail && f.picture && this.painter) this.drawDetail(scale);
+    else this.drawMeasured();
+    Object.assign(this.canvas.style, {
+      left: `${this.box.x}px`, top: `${this.box.y}px`,
+      width: `${width * scale}px`, height: `${height * scale}px`,
+    });
+    this.drawOverlay(w, h);
+    this.drawProbe();
+  }
+
+  drawDetail(scale) {
+    const { frame: f, canvas, brightness, showUncertain } = this, { width, height } = f;
+    const shown = f.depth.slice(), light = new Uint8Array(shown.length).fill(255);
+    if (showUncertain) {
+      for (let i = 0; i < shown.length; i++) {
+        if (f.uncertain[i] > 0) shown[i] = f.uncertain[i];
+        light[i] = brightness[i] * 255;
+      }
+    }
+    const outWidth = Math.max(1, Math.round(width * scale * devicePixelRatio)), outHeight = Math.max(1, Math.round(height * scale * devicePixelRatio));
+    const painted = this.painter.paint({
+      depth: shown, brightness: light, width, height, picture: f.picture, turns: f.rotation_deg / 90, near: this.near, far: this.far,
+    }, outWidth, outHeight);
+    if (canvas.width !== outWidth || canvas.height !== outHeight) Object.assign(canvas, { width: outWidth, height: outHeight });
+    canvas.getContext("2d").drawImage(painted, 0, 0);
+    this.image = null;
+  }
+
+  /** One square for each pixel that the sensor measured. */
+  drawMeasured() {
+    const { width, height, depth, state, uncertain } = this.frame, { brightness, showUncertain } = this;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -80,16 +117,6 @@ export class DepthView {
       pixels[p + 3] = 255;
     }
     context.putImageData(this.image, 0, 0);
-
-    const w = this.stage.clientWidth, h = this.stage.clientHeight;
-    const scale = Math.min(w / width, h / height);
-    this.box = { x: (w - width * scale) / 2, y: (h - height * scale) / 2, scale };
-    Object.assign(this.canvas.style, {
-      left: `${this.box.x}px`, top: `${this.box.y}px`,
-      width: `${width * scale}px`, height: `${height * scale}px`,
-    });
-    this.drawOverlay(w, h);
-    this.drawProbe();
   }
 
   drawOverlay(w, h) {

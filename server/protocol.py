@@ -24,7 +24,8 @@ assert HEADER_SIZE == 144
 
 MAX_DIMENSION = 2048
 MAX_PIXELS = 1_000_000
-MAX_MESSAGE_SIZE = HEADER_SIZE + MAX_PIXELS * 5
+MAX_CAMERA_BYTES = 1_000_000
+MAX_MESSAGE_SIZE = HEADER_SIZE + MAX_PIXELS * 5 + MAX_CAMERA_BYTES
 
 
 class Source(IntEnum):
@@ -95,6 +96,7 @@ class DepthFrame:
     sent_unix: float = 0.0
     session_id: int = 0
     flags: int = 0
+    camera: bytes | None = None  # JPEG of the same moment and view, in sensor orientation. Display only.
 
     @property
     def replay(self) -> bool:
@@ -168,9 +170,15 @@ def encode_frame(frame: DepthFrame, packed: bool = False) -> bytes:
         k.fx, k.fy, k.cx, k.cy, k.width, k.height,
         frame.tracking, 0, 0,
         *np.asarray(frame.pose, dtype=np.float32).T.reshape(-1).tolist(),  # column-major
-        len(depth), len(conf), frame.session_id, 0,
+        len(depth), len(conf), frame.session_id, len(frame.camera or b""),
     )
-    return header + depth + conf
+    return header + depth + conf + (frame.camera or b"")
+
+
+def without_camera(data: bytes) -> bytes:
+    """A valid message with its camera picture removed."""
+    size = struct.unpack_from("<I", data, 140)[0]
+    return data[:140] + bytes(4) + data[144:len(data) - size] if size else data
 
 
 def as_replay(data: bytes, frame_id: int, timestamp: float, session_id: int) -> bytes:
@@ -190,7 +198,7 @@ def decode_frame(data: bytes) -> DepthFrame:
     width, height, frame_id, timestamp, sent_unix = f[7:12]
     fx, fy, cx, cy, ref_w, ref_h, tracking, _, _ = f[12:21]
     pose_values = f[21:37]
-    depth_bytes, conf_bytes, session_id, _ = f[37:]
+    depth_bytes, conf_bytes, session_id, camera_bytes = f[37:]
 
     if magic != MAGIC:
         raise ProtocolError("bad magic")
@@ -213,8 +221,14 @@ def decode_frame(data: bytes) -> DepthFrame:
         raise ProtocolError("depth payload size does not match dimensions")
     if conf_bytes != (pixels if conf_format and not packed else 0):
         raise ProtocolError("confidence payload size does not match dimensions")
-    if len(data) != HEADER_SIZE + depth_bytes + conf_bytes:
+    if camera_bytes > MAX_CAMERA_BYTES:
+        raise ProtocolError("camera picture too large")
+    end = HEADER_SIZE + depth_bytes + conf_bytes
+    if len(data) != end + camera_bytes:
         raise ProtocolError("message length does not match header")
+    camera = data[end:] if camera_bytes else None
+    if camera and not camera.startswith(b"\xff\xd8\xff"):
+        raise ProtocolError("camera picture is not a JPEG")
     if not (math.isfinite(timestamp) and timestamp >= 0 and math.isfinite(sent_unix)):
         raise ProtocolError("invalid timestamp")
     if not all(map(math.isfinite, (fx, fy, cx, cy))) or fx <= 0 or fy <= 0:
@@ -234,7 +248,7 @@ def decode_frame(data: bytes) -> DepthFrame:
         raise ProtocolError("pose is not a rigid transform")
 
     if packed:
-        depth, confidence = unpack(data[HEADER_SIZE:], height, width, bool(conf_format))
+        depth, confidence = unpack(data[HEADER_SIZE:end], height, width, bool(conf_format))
     else:
         depth = np.frombuffer(data, "<f4", pixels, HEADER_SIZE).reshape(height, width)
         confidence = None
@@ -246,5 +260,5 @@ def decode_frame(data: bytes) -> DepthFrame:
     return DepthFrame(
         frame_id, timestamp, source, depth, confidence,
         Intrinsics(fx, fy, cx, cy, ref_w, ref_h),
-        pose, tracking, sent_unix, session_id, flags,
+        pose, tracking, sent_unix, session_id, flags, camera,
     )

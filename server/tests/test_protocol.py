@@ -128,3 +128,25 @@ def deflate(raw: bytes) -> bytes:
 def test_bad_packed_payloads(payload):
     with pytest.raises(ProtocolError):
         decode_frame(with_payload(payload))
+
+
+@pytest.mark.parametrize("packed", [False, True])
+def test_camera_picture_travels_with_the_frame(packed):
+    picture = b"\xff\xd8\xff" + bytes(range(50))
+    frame = make_frame(camera=picture)
+    data = encode_frame(frame, packed)
+    assert data.endswith(picture)
+    decoded = decode_frame(data)
+    assert decoded.camera == picture
+    np.testing.assert_array_equal(decoded.depth, frame.depth)
+    np.testing.assert_array_equal(decoded.confidence, frame.confidence)
+    assert decode_frame(encode_frame(make_frame(), packed)).camera is None
+
+
+def test_bad_camera_pictures():
+    with pytest.raises(ProtocolError, match="JPEG"):
+        decode_frame(encode_frame(make_frame(camera=b"<html>")))
+    with pytest.raises(ProtocolError, match="too large"):
+        decode_frame(patched(140, "I", 1_000_001))
+    with pytest.raises(ProtocolError, match="length"):
+        decode_frame(patched(140, "I", 10))

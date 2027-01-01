@@ -41,9 +41,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>The LiDAR sensor and camera position are used to measure depth and send it to your laptop. No photos or video are sent.</string>
+	<string>The LiDAR sensor and camera position are used to measure depth and send it to your laptop. If Send camera picture is on, a small camera picture is sent too.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Depth measurements are sent to your laptop over your Wi-Fi network.</string>
+	<string>Depth measurements and, if you allow it, a small camera picture are sent to your laptop over your Wi-Fi network.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

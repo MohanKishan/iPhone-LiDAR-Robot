@@ -10,8 +10,7 @@ const ALIGN_STEP = 3; // every third pixel in both directions is enough to align
 const MIN_MATCHES = 400;
 const MAX_TURN = 0.1; // radians and metres. A larger correction is a mismatch, not a small pose error.
 const MAX_SHIFT = 0.1;
-// Search order along the surface normal, in cells: noise must not build a second layer.
-const LAYERS = [0, 1, -1, 2, -2];
+const NOISE = 0.01; // metres. Measurements this close along the surface normal are of the same surface.
 
 export class Fusion {
   constructor(cell) {
@@ -26,6 +25,9 @@ export class Fusion {
 
   clear(cell = this.cell) {
     this.cell = cell;
+    // Search order along the normal, in cells, so that noise does not build a second layer.
+    this.layers = [0];
+    for (let i = 1; i <= Math.max(2, Math.ceil(NOISE / cell)); i++) this.layers.push(i, -i);
     if (this.used) this.keys.fill(0);
     this.used = 0; // points stored
     this.count = 0; // points confirmed
@@ -218,7 +220,7 @@ export class Fusion {
   fuse(x, y, z, nx, ny, nz) {
     const { cell, positions: p, surface: s } = this;
     let free = 0;
-    for (const layer of LAYERS) {
+    for (const layer of this.layers) {
       const t = layer * cell;
       const i = Math.floor((x + nx * t) / cell), j = Math.floor((y + ny * t) / cell), k = Math.floor((z + nz * t) / cell);
       // 17 bits per axis: more than 300 m in each direction.

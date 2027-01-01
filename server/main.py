@@ -37,13 +37,17 @@ def same_origin(connection: Request | WebSocket) -> bool:
     return origin is None or urlsplit(origin).netloc == connection.headers.get("host")
 
 
-def require_local(request: Request) -> None:
+def is_local(connection: Request | WebSocket) -> bool:
     """A browser on this computer may also have opened the page by its network address."""
     own = LOOPBACK | {address for _, address in lan_addresses()}
-    client = request.client.host if request.client else None
+    client = connection.client.host if connection.client else None
     # Checking the host name as well stops web pages that point their own name at this computer.
-    named = urlsplit(f"//{request.headers.get('host', '')}").hostname
-    if client not in own or named not in own | {"localhost"} or not same_origin(request):
+    named = urlsplit(f"//{connection.headers.get('host', '')}").hostname
+    return client in own and named in own | {"localhost"} and same_origin(connection)
+
+
+def require_local(request: Request) -> None:
+    if not is_local(request):
         raise HTTPException(403, "this can only be changed on the server computer")
 
 
@@ -81,7 +85,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         link = SensorLink(websocket, address, FrameGate(config.max_frame_lag_s))
         errors = late = 0
         try:
-            await websocket.send_json({"type": "hello", "protocol": VERSION, "depth_formats": [int(f) for f in DepthFormat]})
+            await websocket.send_json({"type": "hello", "protocol": VERSION, "depth_formats": [int(f) for f in DepthFormat], "camera": True})
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
@@ -134,6 +138,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             return
         await websocket.accept()
         max_points = 20_000
+        camera = is_local(websocket)  # the picture shows people and papers: not for the whole network
         changed = asyncio.Event()
         hub.listeners.add(changed)
 
@@ -157,7 +162,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 # A slow viewer skips to the newest result and delays nobody else.
                 latest = hub.latest
                 if latest is not None and latest.sequence > sent:
-                    data = await asyncio.to_thread(encode_view, latest.result, latest.sequence, max_points)
+                    data = await asyncio.to_thread(encode_view, latest.result, latest.sequence, max_points, camera)
                     sent = latest.sequence
                     if hub.latest is not None:
                         await websocket.send_bytes(data)

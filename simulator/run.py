@@ -23,7 +23,9 @@ class SimulatedFrames:
         self._session_id = random.getrandbits(32)
 
     def message(self, frame_id: int, elapsed: float) -> bytes:
-        return encode_frame(self.simulator.frame(frame_id, elapsed, self._session_id, time.time()))
+        frame = self.simulator.frame(frame_id, elapsed, self._session_id, time.time())
+        frame.camera = self.simulator.picture(elapsed)
+        return encode_frame(frame)
 
     def advance(self) -> float:
         return self.interval

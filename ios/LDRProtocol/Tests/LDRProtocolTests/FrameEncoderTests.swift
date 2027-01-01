@@ -13,7 +13,7 @@ final class FrameEncoderTests: XCTestCase {
         )
     }
 
-    private func encode(padding: Int, packed: Bool = false) -> Data? {
+    private func encode(padding: Int, packed: Bool = false, camera: Data = Data()) -> Data? {
         // Padding holds rubbish that must not reach the message.
         var depth: [Float] = []
         var confidence: [UInt8] = []
@@ -31,7 +31,7 @@ final class FrameEncoderTests: XCTestCase {
                     header(),
                     depth: PixelPlane(base: d.baseAddress!, bytesPerRow: (8 + padding) * 4),
                     confidence: PixelPlane(base: c.baseAddress!, bytesPerRow: 8 + padding),
-                    packed: packed
+                    packed: packed, camera: camera
                 )
             }
         }
@@ -54,6 +54,18 @@ final class FrameEncoderTests: XCTestCase {
         XCTAssertEqual(encode(padding: 0, packed: true), data)
         if let path = ProcessInfo.processInfo.environment["PACKED_FRAME"] {
             try data.write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    func testCameraPictureComesLast() throws {
+        let picture = Data([0xFF, 0xD8, 0xFF, 1, 2, 3, 4])
+        for packed in [false, true] {
+            let plain = try XCTUnwrap(encode(padding: 0, packed: packed))
+            let data = try XCTUnwrap(encode(padding: 0, packed: packed, camera: picture))
+            XCTAssertEqual(data.suffix(7), picture)
+            XCTAssertEqual([UInt8](data[140..<144]), [7, 0, 0, 0])
+            XCTAssertEqual(data[144..<plain.count], plain[144...])
+            XCTAssertEqual(data.count, plain.count + 7)
         }
     }
 

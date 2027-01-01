@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from .config import AppConfig
 from .engine import PerceptionEngine, PerceptionResult
 from .obstacle_detector import Detection, unknown
-from .protocol import DepthFrame, Source
+from .protocol import DepthFrame, Source, without_camera
 from .recording import Recorder
 
 log = logging.getLogger("lidar.hub")
@@ -165,7 +165,7 @@ class Hub:
         if verdict != "out_of_order" and self.recorder and not link.replay:
             # A phone that reconnects continues the same file; another source does not.
             if frame.source == self._recording_source:
-                self.recorder.add(data, received)
+                self.recorder.add(without_camera(data), received)  # recordings hold measurements only
         if verdict == "out_of_order":
             self.counters.out_of_order += 1
         elif verdict == "late":

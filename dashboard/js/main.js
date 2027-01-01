@@ -1,6 +1,7 @@
 import { CloudView } from "./cloud-view.js";
 import { LUT } from "./colormap.js";
 import { DepthView } from "./depth-view.js";
+import { drawCamera } from "./detail.js";
 import "./connect.js";
 import { Connection } from "./protocol.js";
 import { SpaceView } from "./space-view.js";
@@ -29,6 +30,7 @@ let lastMode = null;
 const connection = new Connection({
   onFrame(next) {
     if (!pending) requestAnimationFrame(drawFrame);
+    pending?.picture?.close();
     pending = next;
   },
   onStatus(next) { status = next; drawStatus(); },
@@ -38,17 +40,22 @@ const connection = new Connection({
 function drawFrame() {
   const next = pending;
   pending = null;
-  if (!next || !status || status.connection === "waiting") return;
+  if (!next || !status || status.connection === "waiting") return next?.picture?.close();
+  const before = frame;
   frame = next;
   if ($("auto").checked) followRange(frame);
   depthView.show(frame);
   cloudView?.show(frame, depthView.near, depthView.far);
   spaceView.show(frame.detection);
+  if (frame.picture) drawCamera($("camera"), frame.picture, frame.rotation_deg / 90);
+  $("camera-view").hidden = !frame.picture || !$("show-camera").checked;
+  $("camera-controls").hidden = !frame.picture;
+  if (before !== frame) requestAnimationFrame(() => before?.picture?.close()); // after the 3D view has drawn the new one
 
   const rotated = frame.rotation_deg ? `, rotated ${frame.rotation_deg}°` : "";
-  $("depth-info").textContent = `${frame.sensor_width} × ${frame.sensor_height}${rotated}`;
+  $("depth-info").textContent = `${frame.sensor_width} × ${frame.sensor_height} measured${rotated}${depthView.detail && frame.picture ? ", sharpened with the camera" : ""}`;
   $("cloud-info").textContent = !cloudView?.showsMap
-    ? `${(frame.points.length / 3).toLocaleString()} of ${frame.total_points.toLocaleString()} points`
+    ? cloudView?.isDense ? `about ${cloudView.dense.count.toLocaleString()} points from ${frame.total_points.toLocaleString()} measured` : `${(frame.points.length / 3).toLocaleString()} of ${frame.total_points.toLocaleString()} points`
     : `${cloudView.map.count.toLocaleString()} points${cloudView.map.full ? ", full" : cloudView.map.problem && `, paused: ${cloudView.map.problem}`}`;
   for (const [name, region] of Object.entries(frame.distances.regions)) {
     document.querySelector(`[data-region=${name}] b`).textContent = metres(region.distance_m);
@@ -97,6 +104,7 @@ function drawStatus() {
     depthView.clear();
     cloudView?.clear();
     spaceView.show(null);
+    $("camera-view").hidden = $("camera-controls").hidden = true;
     for (const cell of document.querySelectorAll(".cross b, #minimum")) cell.textContent = "–";
     for (const id of ["depth-info", "cloud-info", "ground"]) $(id).textContent = "";
     $("obstacles").replaceChildren();
@@ -226,11 +234,17 @@ $("uncertain").onchange = (e) => {
   depthView.draw();
 };
 $("uncertain").dispatchEvent(new Event("change")); // browsers may restore the box
+$("detail").onchange = (e) => {
+  depthView.detail = e.target.checked;
+  depthView.draw();
+  if (cloudView) { cloudView.detail = e.target.checked; cloudView.recolour(depthView.near, depthView.far); }
+};
+$("show-camera").onchange = (e) => { $("camera-view").hidden = !e.target.checked || !frame?.picture; };
 $("boxes").onchange = (e) => { depthView.showBoxes = e.target.checked; depthView.draw(); };
 $("regions").onchange = (e) => { depthView.showRegions = e.target.checked; depthView.draw(); };
 $("density").oninput = (e) => connection.setMaxPoints(Number(e.target.value));
 if (cloudView) {
-  $("size").oninput = (e) => { cloudView.material.size = Number(e.target.value); };
+  $("size").oninput = (e) => { cloudView.material.size = Number(e.target.value); cloudView.recolour(depthView.near, depthView.far); };
   $("colour").onchange = (e) => { cloudView.mode = e.target.value; cloudView.recolour(depthView.near, depthView.far); };
   $("reset").onclick = () => cloudView.reset();
   const chooseView = () => {

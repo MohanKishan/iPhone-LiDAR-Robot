@@ -317,3 +317,45 @@ def test_packed_frames_over_the_wire():
             assert header["session_id"] == 9 and (arrays["depth"] == 2).all()
     with running_server() as (port, _):
         asyncio.run(scenario(port))
+
+
+def test_camera_picture_is_shown_on_this_computer_only(monkeypatch):
+    from server import main
+
+    picture = b"\xff\xd8\xff" + bytes(50)
+
+    async def scenario(port):
+        async with connect(url(port, "view"), max_size=None) as own, connect(url(port), compression=None) as ws:
+            assert json.loads(await ws.recv())["camera"] is True
+            # From now on, this test's connections look like another computer on the network.
+            monkeypatch.setattr(main, "LOOPBACK", set())
+            monkeypatch.setattr(main, "lan_addresses", lambda: [("Wi-Fi", "192.168.7.8")])
+            async with connect(url(port, "view"), max_size=None) as other:
+                await asyncio.wait_for(other.recv(), 3)
+                await ws.send(encode_frame(make_frame(camera=picture)))
+                assert json.loads(await ws.recv())["result"] == "ok"
+                _, arrays = await next_view(own)
+                assert arrays["camera"].tobytes() == picture
+                _, arrays = await next_view(other)
+                assert "camera" not in arrays and (arrays["depth"] == 2).all()
+    with running_server() as (port, _):
+        asyncio.run(scenario(port))
+
+
+def test_recordings_leave_out_the_camera_picture(tmp_path):
+    from server.recording import Recording
+
+    frame = make_frame(session_id=4)
+
+    async def scenario(port):
+        async with connect(url(port), compression=None) as ws:
+            await ws.recv()
+            await send(ws, frame)
+            assert httpx.post(f"http://127.0.0.1:{port}/api/recording/start").status_code == 200
+            frame.frame_id, frame.timestamp, frame.camera = 2, 1.1, b"\xff\xd8\xff" + bytes(50)
+            assert (await send(ws, frame))["result"] == "ok"
+            assert httpx.post(f"http://127.0.0.1:{port}/api/recording/stop").status_code == 200
+    with running_server(recordings=tmp_path) as (port, _):
+        asyncio.run(scenario(port))
+    frame.camera = None
+    assert Recording(next(tmp_path.glob("*.ldrec"))).message(0) == encode_frame(frame)

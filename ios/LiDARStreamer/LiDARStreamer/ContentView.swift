@@ -41,6 +41,7 @@ struct ContentView: View {
                             .accessibilityLabel("Frames per second")
                     }
                     Toggle("Steady picture, less detail", isOn: $controller.steadyDepth)
+                    Toggle("Send camera picture", isOn: $controller.sendCamera)
                 } header: {
                     Text("Connection")
                 } footer: {

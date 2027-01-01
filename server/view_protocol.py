@@ -28,7 +28,7 @@ def _round(value, digits=4):
     return value
 
 
-def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> bytes:
+def encode_view(result: PerceptionResult, sequence: int, max_points: int, camera: bool = True) -> bytes:
     frame, view, clean = result.frame, result.view, result.clean
     valid = clean.valid
     points = result.points_level[valid]
@@ -41,6 +41,8 @@ def encode_view(result: PerceptionResult, sequence: int, max_points: int) -> byt
         "points": points[chosen].astype("<f4"),
         "classes": classes[chosen],
     }
+    if camera and frame.camera:
+        sections["camera"] = np.frombuffer(frame.camera, np.uint8)  # still in sensor orientation
     k = view.intrinsics
     header = {
         "sequence": sequence,

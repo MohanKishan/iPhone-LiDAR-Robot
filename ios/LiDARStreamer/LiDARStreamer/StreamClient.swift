@@ -35,6 +35,7 @@ final class StreamClient: @unchecked Sendable {
     private var task: URLSessionWebSocketTask?
     private var state: State = .idle
     private var packed = false  // whether this server understands packed frames
+    private var camera = false  // and camera pictures
     private var inFlight: [UInt64: TimeInterval] = [:]
     private var connectStarted: TimeInterval = 0
     private var backoff: TimeInterval = 0.5
@@ -87,7 +88,10 @@ final class StreamClient: @unchecked Sendable {
         }
     }
 
-    enum Reservation { case full, packed }
+    struct Reservation {
+        let packed: Bool
+        let camera: Bool
+    }
 
     /// Reserves a place for a frame and says how to encode it. Nil means: drop this frame.
     func reserve(frameID: UInt64) -> Reservation? {
@@ -98,7 +102,7 @@ final class StreamClient: @unchecked Sendable {
                 return nil
             }
             inFlight[frameID] = Self.now
-            return packed ? .packed : .full
+            return Reservation(packed: packed, camera: camera)
         }
     }
 
@@ -163,6 +167,7 @@ final class StreamClient: @unchecked Sendable {
         let type: String
         let `protocol`: Int?
         let depth_formats: [Int]?
+        let camera: Bool?
         let frame_id: UInt64?
         let result: String?
     }
@@ -177,6 +182,7 @@ final class StreamClient: @unchecked Sendable {
             }
             backoff = 0.5
             packed = reply.depth_formats?.contains(2) ?? false
+            camera = reply.camera ?? false
             set(.connected)
         case "ack":
             guard let id = reply.frame_id, let sentAt = inFlight.removeValue(forKey: id) else { return }

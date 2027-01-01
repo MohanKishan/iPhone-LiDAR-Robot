@@ -57,8 +57,9 @@ public enum FrameEncoder {
     /// One complete LDR1 message, or nil if the header values cannot be encoded.
     /// Depth is Float32 metres; confidence is UInt8 with values 0 to 2.
     /// `packed` sends half-millimetre steps, compressed, if that is smaller.
+    /// `camera` is a JPEG of the same moment, in sensor orientation, or empty.
     public static func encode(
-        _ h: FrameHeader, depth: PixelPlane, confidence: PixelPlane?, packed: Bool = false
+        _ h: FrameHeader, depth: PixelPlane, confidence: PixelPlane?, packed: Bool = false, camera: Data = Data()
     ) -> Data? {
         guard
             h.pose.count == 16,
@@ -70,7 +71,7 @@ public enum FrameEncoder {
 
         let pixels = h.width * h.height
         let payload = packed ? pack(depth, confidence, width: h.width, height: h.height) : nil
-        var data = Data(capacity: headerSize + (payload?.count ?? pixels * 5))
+        var data = Data(capacity: headerSize + (payload?.count ?? pixels * 5) + camera.count)
         data.append(contentsOf: Array("LDR1".utf8))
         data.appendLE(UInt16(1))
         data.appendLE(UInt16(headerSize))
@@ -95,16 +96,18 @@ public enum FrameEncoder {
         data.appendLE(UInt32(payload?.count ?? pixels * 4))
         data.appendLE(UInt32(confidence == nil || payload != nil ? 0 : pixels))
         data.appendLE(h.sessionID)
-        data.appendLE(UInt32(0))
+        data.appendLE(UInt32(camera.count))
         assert(data.count == headerSize)
 
         if let payload {
             data.append(payload)
+            data.append(camera)
             return data
         }
         // Every Apple platform with ARKit is little-endian, as is the protocol.
         data.appendRows(depth, rowBytes: h.width * 4, rows: h.height)
         if let confidence { data.appendRows(confidence, rowBytes: h.width, rows: h.height) }
+        data.append(camera)
         return data
     }
 

@@ -31,13 +31,25 @@ export class Connection {
     socket.onopen = () => { this.delay = 500; this.setMaxPoints(this.maxPoints); };
     socket.onmessage = ({ data }) => {
       if (typeof data === "string") this.onStatus(JSON.parse(data));
-      else this.onFrame(decode(data));
+      else this.receive(decode(data));
     };
     socket.onclose = () => {
       this.onClose();
       setTimeout(() => this.open(), this.delay);
       this.delay = Math.min(this.delay * 2, 5000);
     };
+  }
+
+  /** Depth and camera picture belong together, so the frame waits the few milliseconds for the picture. */
+  async receive(frame) {
+    if (frame.camera) {
+      const jpeg = new Blob([frame.camera], { type: "image/jpeg" });
+      frame.picture = await createImageBitmap(jpeg, { colorSpaceConversion: "none" }).catch(() => null);
+      if (frame.sequence < this.shown && frame.session_id === this.session) return frame.picture?.close(); // overtaken
+    }
+    this.shown = frame.sequence;
+    this.session = frame.session_id;
+    this.onFrame(frame);
   }
 
   setMaxPoints(count) {

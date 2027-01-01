@@ -8,6 +8,7 @@ final class StreamController: ObservableObject {
     @AppStorage("sensorToken") var token = ""
     @AppStorage("framesPerSecond") var framesPerSecond = 30.0
     @AppStorage("steadyDepth") var steadyDepth = false
+    @AppStorage("sendCamera") var sendCamera = true
 
     @Published private(set) var isStreaming = false
     @Published private(set) var connection: StreamClient.State = .idle
@@ -59,7 +60,7 @@ final class StreamController: ObservableObject {
         isStreaming = true
         UIApplication.shared.isIdleTimerDisabled = true
         client.start(url: url, token: token)
-        capture.start(framesPerSecond: framesPerSecond, steady: steadyDepth)
+        capture.start(framesPerSecond: framesPerSecond, steady: steadyDepth, camera: sendCamera)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.sample() }
         }

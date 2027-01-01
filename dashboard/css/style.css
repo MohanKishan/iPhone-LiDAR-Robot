@@ -52,6 +52,11 @@ dialog form { text-align: right; }
 .stage canvas { position: absolute; }
 #depth { image-rendering: pixelated; }
 #depth-overlay { inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+#camera-view { position: absolute; top: 8px; right: 8px; margin: 0; max-width: 30%; border: 1px solid #e7edf080; background: #000; pointer-events: none; }
+#camera { position: static; display: block; max-width: 100%; max-height: 170px; }
+#camera-view figcaption { position: absolute; left: 0; bottom: 0; padding: 1px 6px; font-size: 12px; background: #0b0f12d9; }
+#camera-controls { display: contents; }
+#camera-controls[hidden], #camera-view[hidden] { display: none; }
 .notice { position: absolute; inset: 0; display: grid; place-content: center; background: rgb(11 15 18 / .78); font-size: 17px; pointer-events: none; text-align: center; padding: 20px; }
 .probe { position: absolute; background: #0b0f12e6; border: 1px solid var(--line); padding: 3px 8px; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .hint { margin: 6px 0 0; }

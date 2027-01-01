@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable
 
+import cv2
 import numpy as np
 
 from server.geometry import ARKIT_FROM_OPTICAL
@@ -16,6 +17,7 @@ from server.pointcloud import pixel_rays
 from server.protocol import DepthFrame, Intrinsics, Source
 
 WIDTH, HEIGHT = 256, 192
+PICTURE_SIZE = (640, 480)
 # Nominal wide-camera values. A real phone sends its own with every frame.
 INTRINSICS = Intrinsics(1340.0, 1340.0, 959.5, 719.5, 1920, 1440)
 
@@ -140,6 +142,26 @@ class Simulator:
         self.pitch_deg = 0.0 if scene == "wall" else pitch_deg
         self._rng = np.random.default_rng(seed)
         self._rays = pixel_rays(INTRINSICS.scaled_to(WIDTH, HEIGHT)).reshape(-1, 3)
+        half = INTRINSICS.scaled_to(PICTURE_SIZE[0] // 2, PICTURE_SIZE[1] // 2)
+        self._picture_rays = pixel_rays(half).reshape(-1, 3)
+
+    def picture(self, t: float) -> bytes:
+        """A drawn stand-in for the camera picture, as JPEG. It says that it is a simulation."""
+        pose = camera_pose(t, self.sway, self.roll_deg, pitch_deg=self.pitch_deg)
+        rays = self._picture_rays @ (pose[:3, :3] @ ARKIT_FROM_OPTICAL).T.astype(np.float32)
+        nearest = np.full(len(rays), np.inf, np.float32)
+        cosine = np.zeros_like(nearest)
+        owner = np.zeros(len(rays), np.intp)
+        for i, shape in enumerate(SCENES[self.scene](t)):
+            hit, normal_dot = shape.hit(pose[:3, 3], rays)
+            nearer = np.flatnonzero(hit < nearest)
+            nearest[nearer], cosine[nearer], owner[nearer] = hit[nearer], normal_dot[nearer], i
+        tones = np.array([[90 + i * 67 % 130, 100 + i * 41 % 120, 110 + i * 89 % 110] for i in range(owner.max() + 1)], np.float32)
+        shade = np.where(np.isfinite(nearest), 0.5 + 0.5 * cosine / np.linalg.norm(rays, axis=-1), 0)
+        image = (tones[owner] * shade[:, None]).astype(np.uint8).reshape(PICTURE_SIZE[1] // 2, -1, 3)
+        image = cv2.resize(image, PICTURE_SIZE, interpolation=cv2.INTER_LINEAR)  # drawn at half size, for speed
+        cv2.putText(image, "SIMULATION", (20, 50), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
+        return cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
     def render(self, t: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """(depth, confidence, pose) at scene time t."""

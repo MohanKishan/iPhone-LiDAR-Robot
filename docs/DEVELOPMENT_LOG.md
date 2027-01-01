@@ -30,6 +30,11 @@
 
 **App 0.3 (not yet run on a phone):** sends `sceneDepth` instead of `smoothedSceneDepth`, which ARKit averages over time. A switch in the app brings the steadier picture back.
 
+**App 0.4 (not yet run on a phone):** sends a 640 × 480 camera picture with each depth frame, and the dashboard uses it to sharpen the live picture.
+- Checked only with simulated depth and a drawn camera picture, against the exact simulated distance (three noisy frames, calculated with a Python copy of the shader's method). Typical surface error: 9.2 mm with plain pixels, 3.1 mm sharpened. Pixels wrong by more than 5 cm near edges: 12.2 % and 2.6 %. Real camera pictures have shadows, texture and blur, so expect less.
+- Dashboard with simulated frames at 10 per second: median screen refresh 6 ms, 99th percentile 12 ms.
+- Room map with 2 mm cells on the first real recording: 455,000 points instead of 283,000, local thickness 3.8 mm instead of 4.9 mm (median).
+
 **Not started:** ROS 2 (postponed), accuracy check of real distances.
 
 **Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:

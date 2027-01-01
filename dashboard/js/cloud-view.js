@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
 import { LINEAR_LUT, linear } from "./cloud-colours.js";
 import { lutOffset } from "./colormap.js";
+import { DetailCloud } from "./detail-cloud.js";
 import { RoomMap } from "./room-map.js";
 
 const CLASS_COLOURS = [[136, 150, 161], [70, 128, 150], [234, 90, 80], [136, 150, 161]].map(linear);
@@ -33,6 +34,10 @@ export class CloudView {
     const points = new THREE.Points(this.geometry, this.material);
     points.frustumCulled = false; // the bounds change with every frame
     this.level.add(points);
+    this.points = points;
+    this.detail = true; // sharpen with the camera picture, if there is one
+    this.dense = new DetailCloud();
+    this.level.add(this.dense.points);
 
     this.grid = new THREE.GridHelper(10, 20, 0x4a5963, 0x26313a);
     this.grid.position.set(0, -1, 0);
@@ -88,6 +93,9 @@ export class CloudView {
     this.camera.updateProjectionMatrix();
   }
 
+  /** True if the picture shows more points than the sensor measured. */
+  get isDense() { return Boolean(this.detail && this.mode === "depth" && this.frame?.picture); }
+
   show(frame, near, far) {
     this.frame = frame;
     if (this.map.add(frame) && this.showsMap) this.reset();
@@ -102,6 +110,17 @@ export class CloudView {
   recolour(near, far) {
     const f = this.frame;
     if (!f) return;
+    this.points.visible = !this.isDense;
+    this.dense.points.visible = this.isDense;
+    if (this.isDense) {
+      if (this.dense.frame !== f) this.dense.show(f);
+      this.dense.frame = f;
+      const u = this.dense.uniforms;
+      u.near.value = near;
+      u.far.value = far;
+      u.pointSize.value = this.material.size * this.renderer.getPixelRatio();
+      return;
+    }
     const p = f.points, out = this.colours.array, [fx, fy, fz] = f.camera_forward;
     const n = Math.min(p.length, CAPACITY * 3);
     for (let i = 0; i < n; i += 3) {
@@ -117,6 +136,7 @@ export class CloudView {
 
   clear() {
     this.frame = null;
+    this.dense.points.visible = false;
     this.geometry.setDrawRange(0, 0);
   }
 }
