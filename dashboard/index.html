@@ -14,6 +14,7 @@
   <h1>LiDAR Perception</h1>
   <span id="source" class="tag">No sensor</span>
   <span id="connection" class="link"><i></i><span>Connecting</span></span>
+  <button id="connect-open" type="button">Connect iPhone</button>
   <button id="record" type="button" disabled>Record</button>
   <span id="record-info" class="muted" role="status"></span>
   <div id="safety" class="safety" data-state="UNKNOWN" role="status">
@@ -23,7 +24,7 @@
 
 <main>
   <section class="panel depth">
-    <div class="bar"><h2>Depth</h2><span id="depth-info" class="muted"></span></div>
+    <div class="bar"><h2>Depth</h2><span class="tools"><span id="depth-info" class="muted"></span><button type="button" data-full>Full screen</button></span></div>
     <div class="stage" id="depth-stage">
       <canvas id="depth"></canvas>
       <canvas id="depth-overlay"></canvas>
@@ -38,6 +39,7 @@
     <div class="controls">
       <label>Near <input id="near" type="range" min="0" max="4.5" step="0.1" value="0.2"></label>
       <label>Far <input id="far" type="range" min="0.5" max="10" step="0.1" value="5"></label>
+      <label title="Fits the colours to the distances in view"><input id="auto" type="checkbox" checked> Auto</label>
       <label title="Shows low-confidence depth dimmed and softens the pixels. Turn off to see exactly what obstacle detection uses."><input id="smooth" type="checkbox" checked> Smooth</label>
       <label><input id="boxes" type="checkbox" checked> Obstacles</label>
       <label><input id="regions" type="checkbox"> Regions</label>
@@ -45,13 +47,16 @@
   </section>
 
   <section class="panel cloud">
-    <div class="bar"><h2>Point cloud</h2><span id="cloud-info" class="muted"></span></div>
+    <div class="bar"><h2>Point cloud</h2><span class="tools"><span id="cloud-info" class="muted"></span><select id="cloud-mode" aria-label="What to show"><option value="live">Live</option><option value="map">Room map</option></select><button type="button" data-full>Full screen</button></span></div>
     <div class="stage" id="cloud-stage"><div class="notice" data-notice>Waiting for a sensor</div></div>
-    <p class="muted hint">Drag to rotate, right-drag to pan, scroll to zoom. Axes: red forward, green left, blue up. Grid squares are 0.5 m.</p>
+    <p class="muted hint" data-cloud="map" hidden>Walk slowly and sweep the phone over the room. The map keeps what was measured three times; the white outline is the phone. Colour shows height.</p>
+    <p class="muted hint" data-cloud="live">Drag to rotate, right-drag to pan, scroll to zoom. Axes: red forward, green left, blue up. Grid squares are 0.5 m.</p>
     <div class="controls">
-      <label>Point size <input id="size" type="range" min="1" max="8" step="0.5" value="2.5"></label>
+      <label data-cloud="live">Point size <input id="size" type="range" min="1" max="8" step="0.5" value="2.5"></label>
       <label>Max points <input id="density" type="range" min="1000" max="50000" step="1000" value="20000"></label>
-      <label>Colour <select id="colour"><option value="depth">Depth</option><option value="class">Class</option></select></label>
+      <label data-cloud="live">Colour <select id="colour"><option value="depth">Depth</option><option value="class">Class</option></select></label>
+      <button id="map-clear" type="button" data-cloud="map" hidden>Clear map</button>
+      <button id="map-save" type="button" data-cloud="map" hidden>Save map</button>
       <button id="reset" type="button">Reset view</button>
     </div>
   </section>
@@ -101,6 +106,15 @@
     </form>
   </section>
 </main>
+<dialog id="connect" aria-labelledby="connect-title">
+  <h2 id="connect-title">Connect iPhone</h2>
+  <p>Scan with the iPhone's Camera app, tap the link, then tap <b>Start streaming</b>.</p>
+  <img id="qr" alt="QR code that opens LiDAR Streamer with this computer's address" hidden>
+  <p class="address"><span class="muted">Or type this address into the app</span><strong id="connect-address"></strong></p>
+  <p id="connect-other" class="muted"></p>
+  <p class="muted">Both devices must be on the same Wi-Fi, or this computer on the iPhone's hotspot. Scanning needs app version 0.2 or newer.</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
 <footer>For monitoring only. Robot safety must not depend on this page or on the iPhone alone.</footer>
 </body>
 </html>

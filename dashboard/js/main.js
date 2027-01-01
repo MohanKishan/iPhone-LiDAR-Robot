@@ -1,6 +1,7 @@
 import { CloudView } from "./cloud-view.js";
 import { LUT } from "./colormap.js";
 import { DepthView } from "./depth-view.js";
+import "./connect.js";
 import { Connection } from "./protocol.js";
 import { SpaceView } from "./space-view.js";
 
@@ -22,6 +23,7 @@ try {
 let pending = null;
 let frame = null;
 let status = null;
+let lastMode = null;
 
 // Draw only the newest frame, at most once per screen refresh.
 const connection = new Connection({
@@ -38,13 +40,16 @@ function drawFrame() {
   pending = null;
   if (!next || !status || status.connection === "waiting") return;
   frame = next;
+  if ($("auto").checked) followRange(frame);
   depthView.show(frame);
   cloudView?.show(frame, depthView.near, depthView.far);
   spaceView.show(frame.detection);
 
   const rotated = frame.rotation_deg ? `, rotated ${frame.rotation_deg}°` : "";
   $("depth-info").textContent = `${frame.sensor_width} × ${frame.sensor_height}${rotated}`;
-  $("cloud-info").textContent = `${(frame.points.length / 3).toLocaleString()} of ${frame.total_points.toLocaleString()} points`;
+  $("cloud-info").textContent = !cloudView?.showsMap
+    ? `${(frame.points.length / 3).toLocaleString()} of ${frame.total_points.toLocaleString()} points`
+    : `${cloudView.map.count.toLocaleString()} points${cloudView.map.full ? ", full" : frame.tracking === "NORMAL" ? "" : ", paused: tracking is weak"}`;
   for (const [name, region] of Object.entries(frame.distances.regions)) {
     document.querySelector(`[data-region=${name}] b`).textContent = metres(region.distance_m);
   }
@@ -76,6 +81,9 @@ function drawStatus() {
   }[status?.mode] ?? ["", "No sensor"];
   source.className = `tag ${style}`;
   source.textContent = text;
+  $("connect-open").classList.toggle("primary", status?.mode !== "LIVE");
+  if (status?.mode === "LIVE" && state === "streaming" && lastMode !== "LIVE") $("connect").close();
+  lastMode = status?.mode;
   drawRecording();
 
   const safety = status?.safety ?? { state: "UNKNOWN", reason: "server not reachable" };
@@ -94,7 +102,9 @@ function drawStatus() {
     $("obstacles").replaceChildren();
   }
   for (const notice of document.querySelectorAll("[data-notice]")) {
-    notice.hidden = state === "streaming";
+    // A finished map stays usable after the phone has gone.
+    const mapStays = cloudView?.showsMap && cloudView.map.count > 0 && notice.parentElement.id === "cloud-stage";
+    notice.hidden = state === "streaming" || mapStays;
     notice.textContent = labels[state];
   }
   if (!cloudView) {
@@ -168,15 +178,42 @@ function setRange(changed) {
     $("near").value = near;
     $("far").value = far;
   }
+  useRange(near, far);
+  depthView.draw();
+  cloudView?.recolour(near, far);
+}
+
+function useRange(near, far) {
   depthView.near = near;
   depthView.far = far;
   $("legend-near").textContent = `${near.toFixed(1)} m`;
   $("legend-far").textContent = `${far.toFixed(1)} m`;
-  depthView.draw();
-  cloudView?.recolour(near, far);
 }
-$("near").oninput = () => setRange("near");
-$("far").oninput = () => setRange("far");
+
+/** Spreads the colours over what the phone sees now, slowly enough not to flicker. */
+const bins = new Uint32Array(200);
+function followRange({ depth, uncertain }) {
+  bins.fill(0);
+  let total = 0;
+  for (let i = 0; i < depth.length; i += 3) {
+    const z = depth[i] || uncertain[i];
+    if (z > 0) { bins[Math.min(199, (z * 20) | 0)]++; total++; }
+  }
+  if (total < 50) return;
+  const quantile = (q) => {
+    let sum = 0, b = 0;
+    while (b < 199 && (sum += bins[b]) < q * total) b++;
+    return b / 20;
+  };
+  const near = Math.max(0, quantile(0.02) - 0.05), far = Math.max(quantile(0.98) + 0.1, near + 0.4);
+  const ease = (from, to) => (Math.abs(to - from) > 0.04 ? from + (to - from) * 0.12 : from);
+  useRange(ease(depthView.near, near), ease(depthView.far, far));
+  $("near").value = depthView.near;
+  $("far").value = depthView.far;
+}
+for (const name of ["near", "far"]) {
+  $(name).oninput = () => { $("auto").checked = false; setRange(name); };
+}
 $("smooth").onchange = (e) => {
   depthView.smooth = e.target.checked;
   $("depth").classList.toggle("soft", e.target.checked);
@@ -191,6 +228,33 @@ if (cloudView) {
   $("size").oninput = (e) => { cloudView.material.size = Number(e.target.value); };
   $("colour").onchange = (e) => { cloudView.mode = e.target.value; cloudView.recolour(depthView.near, depthView.far); };
   $("reset").onclick = () => cloudView.reset();
+  const chooseView = () => {
+    const map = $("cloud-mode").value === "map";
+    cloudView.showMap(map);
+    for (const item of document.querySelectorAll("[data-cloud]")) item.hidden = item.dataset.cloud !== (map ? "map" : "live");
+    drawStatus();
+  };
+  $("cloud-mode").onchange = chooseView;
+  chooseView();
+  $("map-clear").onclick = () => cloudView.map.clear();
+  $("map-save").onclick = () => {
+    const { map } = cloudView;
+    if (!map.count) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(map.toPLY());
+    const local = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+    link.download = `${local.toISOString().slice(0, 19).replace("T", "_").replaceAll(":", "")}_${map.source}_map.ply`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  };
+}
+
+for (const button of document.querySelectorAll("[data-full]")) {
+  const panel = button.closest(".panel");
+  button.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : panel.requestFullscreen());
+  panel.addEventListener("fullscreenchange", () => {
+    button.textContent = document.fullscreenElement === panel ? "Exit full screen" : "Full screen";
+  });
 }
 
 // Detection settings

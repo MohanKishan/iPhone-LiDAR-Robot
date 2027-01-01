@@ -18,13 +18,13 @@ With simulated depth:
 .\scripts\start_all.ps1 -Simulate
 ```
 
-With the iPhone, after [building the app](docs/IOS_BUILD.md) and running `scripts\allow_iphone.ps1` once as administrator:
+With the iPhone, after [installing the app](docs/IOS_BUILD.md) and running `scripts\allow_iphone.ps1` once as administrator:
 
 ```powershell
 .\scripts\start_all.ps1
 ```
 
-The dashboard is at http://localhost:8000. If Windows refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+The dashboard is at http://localhost:8000. Press **Connect iPhone** there and scan the code with the iPhone's Camera app. If Windows refuses to run scripts, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 | Script | Does |
 |---|---|
@@ -56,9 +56,13 @@ The dashboard always shows where its data comes from: **LIVE**, **SIMULATION** o
 
 ## Record and replay
 
-Press **Record** in the dashboard while the iPhone streams, and **Stop recording** when done. The server writes every frame exactly as received to `recordings/`, about 150 MB per minute at 10 FPS. Then stop the iPhone stream and run `scripts\start_replay.ps1`.
+Press **Record** in the dashboard while the iPhone streams, and **Stop recording** when done. The server writes every frame exactly as received to `recordings/`, about 60 MB per minute at 30 FPS. Then stop the iPhone stream and run `scripts\start_replay.ps1`.
 
 A replay gives the same depth map, point cloud, distances and obstacles, but it is never treated as live: `/api/perception` reports UNKNOWN with `motion_allowed: false`. Recordings show the inside of real rooms, so Git ignores them.
+
+## Room map
+
+Choose **Room map** above the point cloud and sweep the phone slowly over the room. The browser adds the frames together using the phone's position from ARKit, in 2 cm cells. **Save map** writes a `.ply` file in metres with z up, for CloudCompare, MeshLab or Blender. Moving people leave traces, and ARKit's position drifts a little over long walks, so this is a picture of the room and not a surveyed map. Robots must not navigate by it.
 
 ## Settings
 

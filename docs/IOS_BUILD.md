@@ -1,4 +1,16 @@
-# Building the iPhone app on the Cloud Mac
+# Installing the iPhone app
+
+## Free, from Windows
+
+1. On GitHub, open Actions > the newest green run > Artifacts, download **LiDARStreamer-unsigned** and unzip it.
+2. Install it with [Sideloadly](https://sideloadly.io/), a third-party tool, over USB with a free Apple Account. Installing again over the old version keeps its settings.
+3. On the iPhone, turn on Settings > Privacy & Security > Developer Mode.
+
+With a free account the app stops opening after 7 days. Repeat step 2 to renew it. Then continue with [Connect to the laptop](#6-connect-to-the-laptop).
+
+The rest of this page is the paid route through TestFlight.
+
+# Building on the Cloud Mac
 
 You need the Mac only to build and upload. Once the app is installed, the iPhone talks directly to the Windows laptop.
 
@@ -59,10 +71,10 @@ It is a rented computer: sign out of Xcode, GitHub and your Apple Account before
 
 1. Put both devices on the same Wi-Fi. Guest and campus networks often block devices from reaching each other; a phone hotspot avoids that.
 2. On Windows, run `scripts\allow_iphone.ps1` once as administrator, then `scripts\start_all.ps1`.
-3. Type the address that the server window shows into the app, then tap **Start streaming**.
+3. In the dashboard, press **Connect iPhone** and scan the code with the iPhone's Camera app, or type the address into the app. Then tap **Start streaming**.
 4. Allow Camera and Local Network when iOS asks.
 
-The dashboard label must change from "No sensor" to **iPhone LiDAR**.
+The dashboard label must change from "No sensor" to **LIVE – iPhone LiDAR**.
 
 | Problem | Check |
 |---|---|

@@ -1,14 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "../vendor/three/OrbitControls.js";
-import { LUT, lutOffset } from "./colormap.js";
+import { LINEAR_LUT, linear } from "./cloud-colours.js";
+import { lutOffset } from "./colormap.js";
+import { RoomMap } from "./room-map.js";
 
-// three.js wants linear colour values.
-const linear = (rgb) => {
-  const c = new THREE.Color().setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
-  return [c.r, c.g, c.b];
-};
-const LINEAR_LUT = new Float32Array(LUT.length);
-for (let i = 0; i < LUT.length; i += 3) LINEAR_LUT.set(linear(LUT.subarray(i, i + 3)), i);
 const CLASS_COLOURS = [[136, 150, 161], [70, 128, 150], [234, 90, 80], [136, 150, 161]].map(linear);
 const CAPACITY = 100000;
 
@@ -44,6 +39,10 @@ export class CloudView {
     this.scene.add(this.grid);
     this.level.add(new THREE.AxesHelper(0.4));
 
+    this.map = new RoomMap();
+    this.map.group.visible = false;
+    this.scene.add(this.map.group);
+
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.02, 100);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -57,7 +56,25 @@ export class CloudView {
     });
   }
 
+  get showsMap() { return this.map.group.visible; }
+
+  /** Switches between the newest frame and the room map. */
+  showMap(on) {
+    this.map.group.visible = on;
+    this.level.visible = this.grid.visible = !on;
+    this.reset();
+  }
+
   reset() {
+    if (this.showsMap && this.map.phone.visible) {
+      // From behind and above the phone, looking where it looks.
+      const at = new THREE.Vector3().setFromMatrixPosition(this.map.phone.matrix);
+      const forward = new THREE.Vector3().setFromMatrixColumn(this.map.phone.matrix, 0);
+      this.camera.position.copy(at).addScaledVector(forward, -1.6).add(new THREE.Vector3(0, 1.3, 0));
+      this.controls.target.copy(at).addScaledVector(forward, 1);
+      this.controls.update();
+      return;
+    }
     this.camera.position.set(1.1, 1.3, 1.9);
     this.controls.target.set(0, -0.4, -2.2);
     this.controls.update();
@@ -73,6 +90,7 @@ export class CloudView {
 
   show(frame, near, far) {
     this.frame = frame;
+    if (this.map.add(frame) && this.showsMap) this.reset();
     const p = frame.points, count = Math.min(p.length / 3, CAPACITY);
     this.positions.array.set(p.subarray(0, count * 3));
     this.positions.needsUpdate = true;
