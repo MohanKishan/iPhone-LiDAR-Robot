@@ -95,9 +95,9 @@ export class CloudView {
     const middle = this.closeUp && !this.showsMap && this.middle();
     if (middle) {
       // Beside the phone's own line of sight, where the heights become visible.
-      const side = middle.clone().normalize().negate().add(new THREE.Vector3(0.35, 0.35, 0.7)).normalize();
+      const side = middle.clone().normalize().negate().add(new THREE.Vector3(0.5, 0.3, 1)).normalize();
       this.controls.target.copy(middle);
-      this.camera.position.copy(middle).addScaledVector(side, Math.max(0.15, 1.1 * middle.length()));
+      this.camera.position.copy(middle).addScaledVector(side, Math.max(0.15, 0.95 * middle.length()));
       this.controls.update();
       return;
     }
@@ -124,7 +124,7 @@ export class CloudView {
   }
 
   /** True if the picture shows more points than the sensor measured. */
-  get isDense() { return Boolean(this.detail && this.mode === "depth" && this.frame?.picture); }
+  get isDense() { return Boolean(this.detail && this.mode !== "class" && this.frame?.picture); }
 
   show(frame, near, far) {
     this.frame = frame;
@@ -148,16 +148,19 @@ export class CloudView {
       const u = this.dense.uniforms;
       u.near.value = near;
       u.far.value = far;
+      u.surface.value.set(...(f.surface?.plane ?? [0, 0, 0, 0]));
+      u.photo.value = this.mode === "camera";
       u.pointSize.value = this.material.size * this.renderer.getPixelRatio();
       return;
     }
-    const p = f.points, out = this.colours.array, [fx, fy, fz] = f.camera_forward;
+    const p = f.points, out = this.colours.array;
+    const [fx, fy, fz, scale, shift] = f.surface ? [...f.surface.level(f), 1] : [...f.camera_forward, 1, 0];
     const n = Math.min(p.length, CAPACITY * 3);
     for (let i = 0; i < n; i += 3) {
       if (this.mode === "class") {
         out.set(CLASS_COLOURS[f.classes[i / 3]], i);
       } else {
-        const c = lutOffset(p[i] * fx + p[i + 1] * fy + p[i + 2] * fz, near, far);
+        const c = lutOffset((p[i] * fx + p[i + 1] * fy + p[i + 2] * fz - shift) * scale, near, far);
         out[i] = LINEAR_LUT[c]; out[i + 1] = LINEAR_LUT[c + 1]; out[i + 2] = LINEAR_LUT[c + 2];
       }
     }

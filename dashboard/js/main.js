@@ -6,6 +6,8 @@ import { drawCamera } from "./detail.js";
 import "./connect.js";
 import { Connection } from "./protocol.js";
 import { SpaceView } from "./space-view.js";
+import { Steady } from "./steady.js";
+import { Surface } from "./surface.js";
 import { WastePanel } from "./waste.js";
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +26,8 @@ try {
   cloudError = "3D view needs WebGL, which is not available in this browser";
 }
 
-const closeUp = new CloseUp();
+const closeUp = new CloseUp(), steady = new Steady(), surface = new Surface();
+let byHeight = false;
 let pending = null;
 let frame = null;
 let status = null;
@@ -51,12 +54,21 @@ function drawFrame() {
     // The camera shows a small item best, where there is one.
     $("picture").value = frame.waste && frame.picture ? "camera" : "depth";
     $("picture").dispatchEvent(new Event("change"));
-    if (!frame.waste && !$("auto").checked) resetRange();
+    if (!frame.waste && !closeUp.active && !$("auto").checked) resetRange();
   }
   const distance = spread(frame), wasClose = closeUp.active;
   closeUp.update(frame, distance);
-  if (frame.waste) followRange(spread(frame, frame.waste.area), 0.01, 0.08);
-  else if (closeUp.active && !ownRange) followRange(distance, 0.01, 0.08);
+  frame.all = steady.add(frame);
+  frame.steady = frame.all.map((z, i) => (frame.state[i] === 0 ? z : 0));
+  // Close objects are coloured by their height above the table or floor, if there is one.
+  const wasByHeight = byHeight;
+  byHeight = closeUp.onTable && !ownRange && surface.find(frame.all, frame, frame.waste?.area);
+  if (byHeight !== wasByHeight) useRange(...(byHeight ? [-Math.max(0.03, surface.top * 1.05), -0.002] : [depthView.lastNear ?? 0.2, depthView.lastFar ?? 5]));
+  if (byHeight) {
+    frame.surface = surface;
+    followHeight(surface.top);
+  } else if (frame.waste) followRange(spread(frame, frame.waste.area), 0.01, 0.08);
+  else if (closeUp.active && !ownRange) followRange(distance, 0.01, 0.08, !wasClose || byHeight !== wasByHeight);
   else if ($("auto").checked) followRange(distance);
   else if (wasClose && !closeUp.active && !ownRange) resetRange();
   depthView.relief = closeUp.active && $("relief").checked;
@@ -212,6 +224,15 @@ function setRange(changed) {
 }
 
 function useRange(near, far) {
+  if (byHeight) {
+    depthView.near = near;
+    depthView.far = far;
+    $("legend-near").textContent = `${Math.round(-near * 1000)} mm high`;
+    $("legend-far").textContent = "surface";
+    return;
+  }
+  depthView.lastNear = near;
+  depthView.lastFar = far;
   depthView.near = near;
   depthView.far = far;
   $("legend-near").textContent = `${near.toFixed(far - near < 1 ? 2 : 1)} m`;
@@ -219,13 +240,20 @@ function useRange(near, far) {
 }
 
 /** Spreads the colours over the distances in view, slowly enough not to flicker. */
-function followRange(distance, margin = 0.05, least = 0.4) {
+function followRange(distance, margin = 0.05, least = 0.4, snap = false) {
   if (!distance) return;
   const near = Math.max(0, distance(0.02) - margin), far = Math.max(distance(0.98) + 2 * margin, near + least);
-  const ease = (from, to) => (Math.abs(to - from) > 0.1 * least ? from + (to - from) * 0.12 : from);
+  const ease = (from, to) => snap ? to : (Math.abs(to - from) > 0.1 * least ? from + (to - from) * 0.12 : from);
   useRange(ease(depthView.near, near), ease(depthView.far, far));
   $("near").value = depthView.near;
   $("far").value = depthView.far;
+}
+
+/** The brightest colour for the highest objects, the darkest for the surface that they stand on. */
+function followHeight(top) {
+  const target = -Math.max(0.03, top * 1.05);
+  const near = Math.abs(target - depthView.near) > 0.003 ? depthView.near + (target - depthView.near) * 0.12 : depthView.near;
+  useRange(near, -0.002);
 }
 
 /** The fixed colours that the page starts with. */
@@ -235,11 +263,14 @@ function resetRange() {
 }
 let ownRange = false; // the user has chosen the colours, so close-ups leave them alone
 for (const name of ["near", "far"]) {
-  $(name).oninput = () => { ownRange = true; $("auto").checked = false; setRange(name); };
+  $(name).oninput = () => { ownRange = true; byHeight = false; if (frame) frame.surface = null; $("auto").checked = false; setRange(name); };
 }
 $("auto").onchange = (e) => {
   ownRange = !e.target.checked;
-  if (ownRange) resetRange();
+  if (!ownRange) return;
+  byHeight = false;
+  if (frame) frame.surface = null;
+  resetRange();
 };
 $("uncertain").onchange = (e) => {
   depthView.showUncertain = e.target.checked;

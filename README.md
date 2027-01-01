@@ -158,7 +158,9 @@ The phone measures 256 × 192 depth pixels per frame. Objects thinner than about
 
 ## Close objects
 
-When nearly everything in view is closer than about 1.5 m, the dashboard spreads the colours over just those distances, shades the surfaces, and moves the 3D view up to the object. Move **Near** or **Far** to set the colours yourself, and press **Reset view** after turning the 3D view. Keep the phone 25 to 50 cm from small objects: nearer than about 20 cm the page warns that depth is not reliable.
+When nearly everything in view is closer than about 1.5 m, the dashboard spreads the colours over just those distances, shades the surfaces, and moves the 3D view up to the object. Closer than about 0.8 m it looks for the table or floor under the objects and colours by height above it, in millimetres; point at a spot to read its height. While the phone stands still, several frames are averaged, so a tripod gives the cleanest shape. **Picture: Depth + camera** and **Colour: Camera** add the camera's detail.
+
+Shading and camera detail are for the eye only: they do not add measured depth. Move **Near** or **Far** to set the colours yourself, and press **Reset view** after turning the 3D view. Keep the phone 25 to 50 cm from small objects: nearer than about 20 cm the page warns that depth is not reliable.
 
 ## Waste mode
 

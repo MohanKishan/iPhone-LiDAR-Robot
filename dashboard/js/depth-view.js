@@ -20,7 +20,7 @@ export class DepthView {
     this.near = 0.2;
     this.far = 5;
     this.showUncertain = true;
-    this.source = "depth"; // or "camera"
+    this.source = "depth"; // or "camera", or "mixed"
     this.relief = false; // shade the surfaces, for close objects
     this.detail = true; // sharpen with the camera picture, if there is one
     try { this.painter = new DetailPainter(); } catch (error) { console.warn("no sharpened depth:", error.message); }
@@ -74,12 +74,10 @@ export class DepthView {
   }
 
   /** Confidence flips at many pixels in every frame. Only brightness fades; the depth is always the newest. */
-  fade({ depth, state, uncertain, width, height, intrinsics }, step) {
+  fade(frame, step) {
+    const { depth, state, width, height, intrinsics } = frame;
     let shade = null;
-    if (this.relief) {
-      const all = this.showUncertain ? depth.map((z, i) => z || uncertain[i]) : depth;
-      shade = relief(all, width, height, intrinsics);
-    }
+    if (this.relief) shade = relief(this.showUncertain ? frame.all : frame.steady, width, height, intrinsics);
     const restart = this.brightness?.length !== depth.length;
     if (restart) this.brightness = new Float32Array(depth.length);
     const b = this.brightness;
@@ -88,6 +86,7 @@ export class DepthView {
       const target = shade ? dim * shade[i] : dim;
       b[i] = restart ? target : b[i] + (target - b[i]) * step;
     }
+    frame.light = Uint8Array.from(b, (x) => x * 255);
   }
 
   clear() {
@@ -119,16 +118,12 @@ export class DepthView {
   }
 
   drawDetail(scale) {
-    const { frame: f, canvas, brightness, showUncertain } = this, { width, height } = f;
-    const shown = f.depth.slice(), light = new Uint8Array(shown.length);
-    for (let i = 0; i < shown.length; i++) {
-      if (showUncertain && f.uncertain[i] > 0) shown[i] = f.uncertain[i];
-      light[i] = brightness[i] * 255;
-    }
+    const { frame: f, canvas } = this, { width, height } = f;
     const size = Math.min(scale * devicePixelRatio, 2048 / Math.max(width, height));
     const outWidth = Math.max(1, Math.round(width * size)), outHeight = Math.max(1, Math.round(height * size));
     const painted = this.painter.paint({
-      depth: shown, brightness: light, width, height, picture: f.picture, turns: f.rotation_deg / 90, near: this.near, far: this.far,
+      depth: this.showUncertain ? f.all : f.steady, brightness: f.light, width, height, picture: f.picture, turns: f.rotation_deg / 90, near: this.near, far: this.far,
+      surface: f.surface?.plane, mixed: this.source === "mixed",
     }, outWidth, outHeight);
     if (canvas.width !== outWidth || canvas.height !== outHeight) Object.assign(canvas, { width: outWidth, height: outHeight });
     canvas.getContext("2d").drawImage(painted, 0, 0);
@@ -137,7 +132,7 @@ export class DepthView {
 
   /** One square for each pixel that the sensor measured. */
   drawMeasured() {
-    const { width, height, depth, state, uncertain } = this.frame, { brightness, showUncertain } = this;
+    const { width, height, depth, state, uncertain, all, surface } = this.frame, { brightness, showUncertain } = this;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -148,7 +143,8 @@ export class DepthView {
     const pixels = this.image.data;
     for (let i = 0, p = 0; i < depth.length; i++, p += 4) {
       if (state[i] === 0 || (showUncertain && uncertain[i] > 0)) {
-        const c = lutOffset(state[i] === 0 ? depth[i] : uncertain[i], this.near, this.far);
+        const value = surface ? -surface.height(all[i], i % width, (i / width) | 0) : all[i];
+        const c = lutOffset(value, this.near, this.far);
         const b = brightness[i];
         pixels[p] = LUT[c] * b; pixels[p + 1] = LUT[c + 1] * b; pixels[p + 2] = LUT[c + 2] * b;
       } else {
@@ -231,7 +227,8 @@ export class DepthView {
     const u = Math.floor((px - this.box.x) / this.box.scale), v = Math.floor((py - this.box.y) / this.box.scale);
     if (u < 0 || v < 0 || u >= f.width || v >= f.height) return;
     const i = v * f.width + u;
-    this.probe.textContent = f.state[i] === 0 ? `${f.depth[i].toFixed(3)} m`
+    const high = f.surface && f.all[i] > 0 ? `, ${Math.round(f.surface.height(f.all[i], u, v) * 1000)} mm high` : "";
+    this.probe.textContent = f.state[i] === 0 ? `${f.depth[i].toFixed(3)} m${high}`
       : f.uncertain[i] > 0 ? `about ${f.uncertain[i].toFixed(2)} m, low confidence` : STATES[f.state[i]];
     this.probe.hidden = false;
     this.probe.style.left = `${Math.min(px + 14, this.stage.clientWidth - this.probe.offsetWidth - 4)}px`;

@@ -2,6 +2,7 @@
 // For viewing only, like the sharpening.
 const LIGHT = [-0.5, -0.5, 0.707];
 const DARKEST = 0.3;
+const STRENGTH = 2; // slopes look this much steeper than they are
 const KERNEL = [1, 4, 6, 4, 1];
 
 /** Mean of the neighbours along one direction. 0 means "not measured" and neither counts nor gets filled. */
@@ -30,7 +31,7 @@ export function relief(depth, width, height, { fx, fy }) {
   const out = new Float32Array(depth.length).fill(1);
   const slope = (i, before, after, pixels, focal) => {
     const a = smooth[before] || smooth[i], b = smooth[after] || smooth[i];
-    return ((b - a) * focal) / (pixels * smooth[i]);
+    return (STRENGTH * (b - a) * focal) / (pixels * smooth[i]);
   };
   for (let v = 0, i = 0; v < height; v++) {
     for (let u = 0; u < width; u++, i++) {

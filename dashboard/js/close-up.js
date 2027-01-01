@@ -23,13 +23,14 @@ export function spread({ depth, uncertain, width, height }, [x0, y0, x1, y1] = [
 
 /** Two limits each, so that the view does not flip back and forth at one distance. */
 export class CloseUp {
-  constructor() { this.active = this.tooClose = false; }
+  constructor() { this.active = this.onTable = this.tooClose = false; }
 
   update(frame, distance = spread(frame)) {
     let near = 0;
     for (const s of frame.state) if (s === TOO_NEAR_STATE) near++;
     const blind = near > 0.3 * frame.state.length;
     if (distance) this.active = distance(0.9) < (this.active ? 1.8 : 1.5);
+    if (distance) this.onTable = distance(0.9) < (this.onTable ? 1.0 : 0.8); // near enough for heights in millimetres
     this.tooClose = blind || Boolean(distance && distance(0.5) < (this.tooClose ? 0.22 : 0.2));
   }
 }

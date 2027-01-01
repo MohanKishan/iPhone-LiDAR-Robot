@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LUT } from "./colormap.js";
-import { SHARPEN } from "./detail.js";
+import { COLOUR_VALUE, SHARPEN } from "./detail.js";
 
 const FACTOR = 2.5; // points per depth pixel in each direction: 640 x 480
 
@@ -16,6 +16,7 @@ export class DetailCloud {
       depthMap: u(null), camera: u(null), depthSize: u(new THREE.Vector2()), turns: u(0), scale: u(scale),
       grid: u(new THREE.Vector2()), focal: u(new THREE.Vector2()), centre: u(new THREE.Vector2()),
       levelFromOptical: u(new THREE.Matrix3()), near: u(0), far: u(1), pointSize: u(1),
+      surface: u(new THREE.Vector4()), light: u(null), photo: u(false),
     };
     const material = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
@@ -24,9 +25,11 @@ export class DetailCloud {
         uniform vec2 grid, focal, centre;
         uniform mat3 levelFromOptical;
         uniform float near, far, pointSize;
-        uniform sampler2D scale;
+        uniform sampler2D scale, light;
+        uniform bool photo;
         out vec3 tint;
         ${SHARPEN}
+        ${COLOUR_VALUE}
         void main() {
           int width = int(grid.x);
           vec2 uv = (vec2(gl_VertexID % width, gl_VertexID / width) + 0.5) / grid;
@@ -35,8 +38,10 @@ export class DetailCloud {
           if (z <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           vec3 optical = vec3((uv * depthSize - 0.5 - centre) / focal, 1.0) * z;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(levelFromOptical * optical, 1.0);
-          float t = clamp((z - near) / (far - near), 0.0, 1.0);
+          float t = clamp((colourValue(uv, z) - near) / (far - near), 0.0, 1.0);
           tint = textureLod(scale, vec2((t * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
+          float lit = textureLod(light, uv, 0.0).r;
+          tint = photo ? textureLod(camera, cameraAt(uv), 0.0).rgb * mix(1.0, lit, 0.5) : tint * lit;
         }`,
       fragmentShader: `
         in vec3 tint;
@@ -55,13 +60,18 @@ export class DetailCloud {
     if (this.width !== width || this.height !== height) {
       Object.assign(this, { width, height });
       u.depthMap.value?.dispose();
-      u.depthMap.value = new THREE.DataTexture(frame.depth, width, height, THREE.RedFormat, THREE.FloatType);
+      u.depthMap.value = new THREE.DataTexture(frame.steady, width, height, THREE.RedFormat, THREE.FloatType);
+      u.light.value?.dispose();
+      u.light.value = new THREE.DataTexture(frame.light, width, height, THREE.RedFormat);
+      u.light.value.unpackAlignment = 1;
+      u.light.value.minFilter = u.light.value.magFilter = THREE.LinearFilter;
       u.grid.value.set(Math.round(width * FACTOR), Math.round(height * FACTOR));
       u.depthSize.value.set(width, height);
       this.geometry.setDrawRange(0, u.grid.value.x * u.grid.value.y);
     }
-    u.depthMap.value.image.data = frame.depth;
-    u.depthMap.value.needsUpdate = true;
+    u.depthMap.value.image.data = frame.steady;
+    u.light.value.image.data = frame.light;
+    u.depthMap.value.needsUpdate = u.light.value.needsUpdate = true;
     const old = u.camera.value;
     if (!old || old.image.width !== picture.width || old.image.height !== picture.height) {
       old?.dispose();
