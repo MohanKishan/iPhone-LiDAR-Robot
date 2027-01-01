@@ -17,7 +17,7 @@ jobs:
       - run: node --test dashboard/tests/fusion.test.js
   ios:
     # Compiles the app and compares its bytes with Python's. No signing, no device.
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
       - run: xcodebuild -version
