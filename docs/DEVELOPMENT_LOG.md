@@ -20,6 +20,8 @@
 - Packing 15 real frames from the first recording: 246 KB to 34 KB on average, largest error 0.25 mm, 0.7 ms to unpack.
 - Dashboard checked with the real recording replayed at 37 FPS: median screen refresh 6 ms, 99th percentile 12 ms, with a room map of 49,000 points.
 
+**Colours:** fixed colours from 0.2 to 5 m are the default again, because the user preferred them to the automatic range. **Auto colours** is still available as an option.
+
 **Not started:** ROS 2 (postponed), accuracy check of real distances.
 
 **Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:

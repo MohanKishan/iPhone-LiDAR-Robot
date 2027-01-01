@@ -214,6 +214,12 @@ function followRange({ depth, uncertain }) {
 for (const name of ["near", "far"]) {
   $(name).oninput = () => { $("auto").checked = false; setRange(name); };
 }
+$("auto").onchange = (e) => {
+  if (e.target.checked) return;
+  // Back to the fixed colours the page starts with.
+  for (const name of ["near", "far"]) $(name).value = $(name).defaultValue;
+  setRange("near");
+};
 $("smooth").onchange = (e) => {
   depthView.smooth = e.target.checked;
   $("depth").classList.toggle("soft", e.target.checked);
