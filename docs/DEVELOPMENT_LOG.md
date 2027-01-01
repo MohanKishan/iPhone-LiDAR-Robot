@@ -22,6 +22,14 @@
 
 **Colours:** fixed colours from 0.2 to 5 m are the default again, because the user preferred them to the automatic range. **Auto colours** is still available as an option.
 
+**Sharper room map**, measured on the first real recording (149 frames, 10 s):
+- One frame is smooth to about 1 mm, but frames half a second apart disagreed by 11 mm (median). ARKit's pose was typically 1.7 degrees off against the depth while the phone moved. Aligning two frames with point-to-plane ICP reduced this to 4.4 mm.
+- The map now uses all depth pixels instead of 20,000 points, 5 mm cells instead of 20 mm, averaging, alignment to the map, and no frames above 60 degrees per second.
+- Points after 10 s: 43,000 before, 283,000 now. Local thickness of surfaces: 8.8 mm before, 4.9 mm now (median).
+- It runs in a worker. Median screen refresh stayed at 6 ms, 99th percentile 6.2 ms, with single pauses up to 115 ms.
+
+**App 0.3 (not yet run on a phone):** sends `sceneDepth` instead of `smoothedSceneDepth`, which ARKit averages over time. A switch in the app brings the steadier picture back.
+
 **Not started:** ROS 2 (postponed), accuracy check of real distances.
 
 **Performance**, from `scripts/benchmark.py` with simulated 256 × 192 frames on this laptop. Latency is from sending a frame to receiving its result on the same computer, without Wi-Fi, phone or drawing:

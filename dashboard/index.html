@@ -40,7 +40,7 @@
       <label>Near <input id="near" type="range" min="0" max="4.5" step="0.1" value="0.2"></label>
       <label>Far <input id="far" type="range" min="0.5" max="10" step="0.1" value="5"></label>
       <label title="Fits the colours to the distances in view"><input id="auto" type="checkbox"> Auto colours</label>
-      <label title="Shows low-confidence depth dimmed and softens the pixels. Turn off to see exactly what obstacle detection uses."><input id="smooth" type="checkbox" checked> Smooth</label>
+      <label title="Shows low-confidence depth dimmed. Turn off to see exactly what obstacle detection uses."><input id="uncertain" type="checkbox" checked> Low confidence</label>
       <label><input id="boxes" type="checkbox" checked> Obstacles</label>
       <label><input id="regions" type="checkbox"> Regions</label>
     </div>
@@ -49,12 +49,14 @@
   <section class="panel cloud">
     <div class="bar"><h2>Point cloud</h2><span class="tools"><span id="cloud-info" class="muted"></span><select id="cloud-mode" aria-label="What to show"><option value="live">Live</option><option value="map">Room map</option></select><button type="button" data-full>Full screen</button></span></div>
     <div class="stage" id="cloud-stage"><div class="notice" data-notice>Waiting for a sensor</div></div>
-    <p class="muted hint" data-cloud="map" hidden>Walk slowly and sweep the phone over the room. The map keeps what was measured three times; the white outline is the phone. Colour shows height.</p>
+    <p class="muted hint" data-cloud="map" hidden>Move slowly, 0.3 to 2 m from the surfaces, and pass over each part more than once: detail builds up. The white outline is the phone.</p>
     <p class="muted hint" data-cloud="live">Drag to rotate, right-drag to pan, scroll to zoom. Axes: red forward, green left, blue up. Grid squares are 0.5 m.</p>
     <div class="controls">
       <label data-cloud="live">Point size <input id="size" type="range" min="1" max="8" step="0.5" value="2.5"></label>
-      <label>Max points <input id="density" type="range" min="1000" max="50000" step="1000" value="20000"></label>
+      <label data-cloud="live">Max points <input id="density" type="range" min="1000" max="50000" step="1000" value="50000"></label>
       <label data-cloud="live">Colour <select id="colour"><option value="depth">Depth</option><option value="class">Class</option></select></label>
+      <label data-cloud="map" title="Changing this starts a new map" hidden>Detail <select id="map-cell"><option value="0.005">Fine, 5 mm</option><option value="0.01">Medium, 1 cm</option><option value="0.02">Large rooms, 2 cm</option></select></label>
+      <label data-cloud="map" hidden>Colour <select id="map-colour"><option value="height">Height</option><option value="grey">Grey</option></select></label>
       <button id="map-clear" type="button" data-cloud="map" hidden>Clear map</button>
       <button id="map-save" type="button" data-cloud="map" hidden>Save map</button>
       <button id="reset" type="button">Reset view</button>

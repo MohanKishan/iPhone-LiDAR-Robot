@@ -40,6 +40,7 @@ struct ContentView: View {
                         Slider(value: $controller.framesPerSecond, in: 1...30, step: 1)
                             .accessibilityLabel("Frames per second")
                     }
+                    Toggle("Steady picture, less detail", isOn: $controller.steadyDepth)
                 } header: {
                     Text("Connection")
                 } footer: {

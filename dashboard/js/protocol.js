@@ -18,7 +18,7 @@ export function decode(buffer) {
 export class Connection {
   constructor({ onFrame, onStatus, onClose }) {
     Object.assign(this, { onFrame, onStatus, onClose });
-    this.maxPoints = 20000;
+    this.maxPoints = 50000; // all of them: a frame has 49,152 pixels
     this.delay = 500;
     this.open();
   }

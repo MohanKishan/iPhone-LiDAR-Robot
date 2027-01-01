@@ -15,7 +15,7 @@ export class DepthView {
     Object.assign(this, { stage, canvas, overlay, probe });
     this.near = 0.2;
     this.far = 5;
-    this.smooth = true;
+    this.showUncertain = true;
     this.showBoxes = true;
     this.showRegions = false;
     this.pointer = null;
@@ -59,7 +59,7 @@ export class DepthView {
   draw() {
     const f = this.frame;
     if (!f) return;
-    const { width, height, depth, state, uncertain } = f, { brightness, smooth } = this;
+    const { width, height, depth, state, uncertain } = f, { brightness, showUncertain } = this;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -69,9 +69,9 @@ export class DepthView {
     this.image ??= context.createImageData(width, height);
     const pixels = this.image.data;
     for (let i = 0, p = 0; i < depth.length; i++, p += 4) {
-      if (state[i] === 0 || (smooth && uncertain[i] > 0)) {
+      if (state[i] === 0 || (showUncertain && uncertain[i] > 0)) {
         const c = lutOffset(state[i] === 0 ? depth[i] : uncertain[i], this.near, this.far);
-        const b = smooth ? brightness[i] : 1;
+        const b = showUncertain ? brightness[i] : 1;
         pixels[p] = LUT[c] * b; pixels[p + 1] = LUT[c + 1] * b; pixels[p + 2] = LUT[c + 2] * b;
       } else {
         const stripe = ((i % width) + ((i / width) | 0)) % 4 < 2;

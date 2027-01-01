@@ -6,7 +6,8 @@ import LDRProtocol
 /// orientation; the server turns the image upright from the camera pose.
 final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
     static var isSupported: Bool {
-        ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth)
+        ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth)
+            && ARWorldTrackingConfiguration.supportsFrameSemantics(.smoothedSceneDepth)
     }
 
     /// The protocol sends ARConfidenceLevel raw values as 0, 1, 2. Apple's pages
@@ -24,6 +25,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
 
     // Used only on `queue`.
     private var interval: TimeInterval = 0.1
+    private var steady = false
     private var nextDue: TimeInterval = 0
     private var frameID: UInt64 = 0
     private var sessionID: UInt32 = 0
@@ -36,9 +38,12 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         session.delegateQueue = queue
     }
 
-    func start(framesPerSecond: Double) {
+    /// ARKit averages `smoothedSceneDepth` over several frames. That flickers less, but it
+    /// loses detail and lags behind a moving phone, which blurs the room map.
+    func start(framesPerSecond: Double, steady: Bool) {
         queue.async { [self] in
             interval = 1 / framesPerSecond
+            self.steady = steady
             nextDue = 0
             frameID = 0
             resolution = ""
@@ -46,7 +51,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
         }
         let configuration = ARWorldTrackingConfiguration()
         configuration.worldAlignment = .gravity
-        configuration.frameSemantics = .smoothedSceneDepth
+        configuration.frameSemantics = steady ? .smoothedSceneDepth : .sceneDepth
         session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     }
 
@@ -55,7 +60,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
     // MARK: - ARSessionDelegate, called on `queue`
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
-        guard let depth = frame.smoothedSceneDepth, frame.timestamp >= nextDue else { return }
+        guard let depth = steady ? frame.smoothedSceneDepth : frame.sceneDepth, frame.timestamp >= nextDue else { return }
         nextDue = max(nextDue + interval, frame.timestamp + interval / 2)
         frameID += 1  // dropped frames use up a number, so the server can count them
         guard let place = client.reserve(frameID: frameID) else { return }
@@ -117,7 +122,7 @@ final class DepthCapture: NSObject, ARSessionDelegate, @unchecked Sendable {
             referenceHeight: Int(camera.imageResolution.height),
             tracking: tracking,
             pose: (0..<4).flatMap { column in (0..<4).map { t[column][$0] } },
-            sessionID: sessionID, smoothed: true
+            sessionID: sessionID, smoothed: steady
         )
         return FrameEncoder.encode(header, depth: depthPlane, confidence: confidenceMap.flatMap(plane), packed: packed)
     }

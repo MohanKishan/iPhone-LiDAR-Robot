@@ -49,7 +49,7 @@ function drawFrame() {
   $("depth-info").textContent = `${frame.sensor_width} × ${frame.sensor_height}${rotated}`;
   $("cloud-info").textContent = !cloudView?.showsMap
     ? `${(frame.points.length / 3).toLocaleString()} of ${frame.total_points.toLocaleString()} points`
-    : `${cloudView.map.count.toLocaleString()} points${cloudView.map.full ? ", full" : frame.tracking === "NORMAL" ? "" : ", paused: tracking is weak"}`;
+    : `${cloudView.map.count.toLocaleString()} points${cloudView.map.full ? ", full" : cloudView.map.problem && `, paused: ${cloudView.map.problem}`}`;
   for (const [name, region] of Object.entries(frame.distances.regions)) {
     document.querySelector(`[data-region=${name}] b`).textContent = metres(region.distance_m);
   }
@@ -220,13 +220,12 @@ $("auto").onchange = (e) => {
   for (const name of ["near", "far"]) $(name).value = $(name).defaultValue;
   setRange("near");
 };
-$("smooth").onchange = (e) => {
-  depthView.smooth = e.target.checked;
-  $("depth").classList.toggle("soft", e.target.checked);
+$("uncertain").onchange = (e) => {
+  depthView.showUncertain = e.target.checked;
   $("key-dim").hidden = !e.target.checked;
   depthView.draw();
 };
-$("smooth").dispatchEvent(new Event("change")); // browsers may restore the box
+$("uncertain").dispatchEvent(new Event("change")); // browsers may restore the box
 $("boxes").onchange = (e) => { depthView.showBoxes = e.target.checked; depthView.draw(); };
 $("regions").onchange = (e) => { depthView.showRegions = e.target.checked; depthView.draw(); };
 $("density").oninput = (e) => connection.setMaxPoints(Number(e.target.value));
@@ -243,6 +242,8 @@ if (cloudView) {
   $("cloud-mode").onchange = chooseView;
   chooseView();
   $("map-clear").onclick = () => cloudView.map.clear();
+  $("map-cell").onchange = (e) => cloudView.map.clear(Number(e.target.value));
+  $("map-colour").onchange = (e) => { cloudView.map.material.uniforms.byHeight.value = e.target.value === "height"; };
   $("map-save").onclick = () => {
     const { map } = cloudView;
     if (!map.count) return;
