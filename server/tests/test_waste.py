@@ -95,6 +95,15 @@ def test_item_arriving_while_learning_is_reported():
     assert result["state"] == "failed" and "moved in the basket" in result["message"]
 
 
+def test_learning_a_full_basket_is_noticed_once_the_item_leaves():
+    detector = WasteDetector()
+    detector.start(AREA)
+    resting = FIRST_ITEM_S + 1
+    assert watch(resting + np.arange(20) / 20, detector=detector)[-1]["state"] == "ready"
+    result = watch(FIRST_ITEM_S + 3.6 + np.arange(8) / 20, detector=detector)[-1]
+    assert result["state"] == "failed" and "was in the basket" in result["message"]
+
+
 def test_no_depth_while_learning_is_reported():
     result = watch([1.0], edit=lambda frame, t: frame.depth.fill(0))[-1]
     assert result["state"] == "failed" and "Too little depth" in result["message"]

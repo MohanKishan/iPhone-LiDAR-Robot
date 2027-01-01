@@ -138,6 +138,7 @@ class WasteDetector:
     def _forget(self) -> None:
         self._track: Track | None = None
         self._next_id = 1
+        self._deeper = 0  # frames that show more depth than the empty basket
         self._done: deque = deque(maxlen=10)
 
     def start(self, area: tuple[float, float, float, float]) -> None:
@@ -179,8 +180,14 @@ class WasteDetector:
                 out["state"] = "ready"
                 if self._moved(frame):
                     out["message"] = "The phone has moved. Set the empty basket again."
-                found = self._find(frame, depth, picture, inside)
-                out["item"] = self._follow(frame, found, turns)
+                if self._was_not_empty(depth, inside):
+                    self._deeper += 1
+                if self._deeper >= 5:
+                    self._empty, self._track = None, None
+                    self._problem = "Something was in the basket while learning. Empty it and press Set empty basket."
+                    out["state"], out["message"] = "failed", self._problem
+                else:
+                    out["item"] = self._follow(frame, self._find(frame, depth, picture, inside), turns)
                 out["done"] = list(self._done)
             self.latest = {**out, "timestamp": frame.timestamp}
             return out
@@ -241,6 +248,12 @@ class WasteDetector:
             np.median(np.stack(pictures[::4]), axis=0).astype(np.uint8) if pictures else None, floor,
         )
         self._problem = ""
+
+    def _was_not_empty(self, depth, inside) -> bool:
+        """Seeing deeper than the "empty" basket means that something has since been taken out."""
+        before = self._empty.depth
+        deeper = inside & (before > 0) & (depth - before > np.maximum(0.012, 2 * self._empty.threshold))
+        return cv2.morphologyEx(deeper.astype(np.uint8), cv2.MORPH_OPEN, KERNEL).sum() >= 2 * MIN_DEPTH_PIXELS
 
     def _moved(self, frame: DepthFrame) -> bool:
         before = self._empty.pose
